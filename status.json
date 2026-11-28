@@ -1,13 +1,13 @@
 {
- "checked_at": "2026-11-28T08:51:26Z",
+ "checked_at": "2026-11-28T15:41:20Z",
  "platforms": [
   {
    "key": "instagram",
    "label": "Instagram",
    "state": "live",
-   "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: Instagram ended the saved login. And the public embed could not be read either: Instagram asked for a login even for the public embed.",
-   "links": null,
-   "at": "2026-11-28T08:51:36Z"
+   "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
+   "links": 6,
+   "at": "2026-11-28T15:41:32Z"
   },
   {
    "key": "facebook",
@@ -15,7 +15,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 4 advertisement(s) listed for the test page.",
    "links": 4,
-   "at": "2026-11-28T08:52:00Z"
+   "at": "2026-11-28T15:41:55Z"
   },
   {
    "key": "threads",
@@ -23,15 +23,15 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2026-11-28T08:53:15Z"
+   "at": "2026-11-28T15:43:14Z"
   },
   {
    "key": "tiktok",
    "label": "TikTok links",
    "links": null,
    "state": "live",
-   "at": "2026-11-28T04:19:16Z",
-   "detail": "The link checker is running (last run 2026-11-28 12:19 MYT). Works on links you paste into the Links tab."
+   "at": "2026-11-28T13:19:08Z",
+   "detail": "The link checker is running (last run 2026-11-28 21:19 MYT). Works on links you paste into the Links tab."
   },
   {
    "key": "tiktok_auto",
@@ -46,15 +46,15 @@
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-11-28T08:53:15Z",
+   "at": "2026-11-28T15:43:14Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (0.03 of 10.00 USD used this month). Playwright is only the fallback."
   }
  ],
  "notes": [],
  "session_days_left": {
-  "instagram": 362.9,
+  "instagram": 362.6,
   "facebook": null,
-  "threads": 362.9
+  "threads": 362.6
  },
  "last_sweep": {
   "conclusion": "success",
