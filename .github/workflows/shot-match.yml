@@ -1,0 +1,56 @@
+# Dry run: read the product off the SCREENSHOT and match it to an NPRA notification number (Wan, 1 Dec 2026).
+# READ-ONLY: it lists what a screenshot would unlock and writes nothing to the sheet. Dispatch only, no schedule.
+#   mode choose  rows that already have a product name but no confident entry: the model picks from REAL notified products
+#   mode read    rows with no product name: the model reads names printed on the packaging, then the usual matcher judges
+name: Screenshot product match (dry run)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'choose = pick among real entries for a named product; read = read a name off an unnamed row'
+        type: choice
+        options: [choose, read]
+        default: choose
+      max:
+        description: 'Rows to look at (a random sample of the pool)'
+        type: string
+        default: '60'
+      seed:
+        description: 'Sample seed (change it to see other rows)'
+        type: string
+        default: '1'
+concurrency:
+  group: kkm-shot-match
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TZ: Asia/Kuala_Lumpur
+      PYTHONUNBUFFERED: '1'
+      APPS_SCRIPT_WEBHOOK_URL: ${{ secrets.APPS_SCRIPT_WEBHOOK_URL }}
+      APPS_SCRIPT_API_TOKEN: ${{ secrets.APPS_SCRIPT_API_TOKEN }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-4.1' }}
+      OPENAI_MODEL_FALLBACKS: ${{ vars.OPENAI_MODEL_FALLBACKS }}
+      OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+      OPENAI_ALT_BASE_URL: ${{ vars.OPENAI_ALT_BASE_URL }}
+      OPENAI_ALT_API_KEY: ${{ secrets.OPENAI_ALT_API_KEY }}
+      OPENAI_ALT_MODEL: ${{ vars.OPENAI_ALT_MODEL }}
+      OPENAI_ALT_MODEL_FALLBACKS: ${{ vars.OPENAI_ALT_MODEL_FALLBACKS }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scraper/requirements.txt pyarrow pillow
+      - run: python tools/shot_match.py --mode "${{ inputs.mode }}" --max "${{ inputs.max }}" --seed "${{ inputs.seed }}" --out shot_match.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shot-match-${{ inputs.mode }}
+          path: shot_match.json
+          retention-days: 7
