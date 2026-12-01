@@ -183,22 +183,41 @@ def parse_reading(text):
     return ""
 
 
-def accept(entry, quote, post_date, others):
+# A word that makes a DIFFERENT product ("Hyseac 3-Regul" is not "Hyseac 3-Regul+", "Serum" is not "Intense Serum"): if the
+# quote has one the entry lacks, the pick is refused.
+MODIFIERS = {"plus", "intense", "intensive", "max", "maxi", "pro", "ultra", "advanced", "extra", "night", "day", "forte",
+             "mini", "travel", "refill", "duo", "twin", "kit", "set", "bundle"}
+MIN_COVERAGE = 0.6
+
+
+def accept(entry, quote, post_date, others, brand_tokens=frozenset()):
     """
-    May this pick become a number? -> (True, "") or (False, why).
-    The quote must share a distinctive word with the entry that is not just the brand, the first notification must not be
-    later than the post, and the same quote must not fit a second option equally well.
+    May this pick become a number? -> (True, "") or (False, why). Measured on a 60-row dry run (1 Dec 2026): the first
+    rule ("shares two words") let through six picks a person would not file ("Cica Daily Intense Repairing Serum" for
+    "Bariederm Cica-Daily Serum"; "Hyseac 3-Regul+" for "Hyseac 3-Regul"; a caption that only said "hydrogel mask" and
+    #nuuhabeauty). So now all of these must hold:
+      - the quote covers at least MIN_COVERAGE of the entry's own words (its brand and the account's brand left out),
+      - the quote has no modifier (plus, intense, pro, ultra...) or form word (serum, cream...) the entry lacks,
+        and no number (SPF 30, 15%) the entry lacks,
+      - the first notification is not later than the post,
+      - the quote does not fit another offered option at least as well.
     """
     q = set(nm.tokens(quote))
     mine = set(entry["toks"])
-    if len(q & mine) < 2:
-        return False, "the quoted text shares fewer than two words with the entry"
+    core = mine - set(brand_tokens)
+    if not core or len(q & core) / len(core) < MIN_COVERAGE:
+        return False, "the quoted text covers too little of the entry's name"
+    extra = (q - mine) - set(brand_tokens)
+    if extra & (MODIFIERS | nm.VARIANT):
+        return False, "the quote has a word the entry lacks (" + ", ".join(sorted(extra & (MODIFIERS | nm.VARIANT))) + ")"
+    if nm._numbers(q) ^ nm._numbers(mine) and nm._numbers(q) - nm._numbers(mine):
+        return False, "the quote has a number the entry lacks"
     m = re.match(r"(\d{4})-(\d{2})", post_date or "")
     nmn = nm.not_month(entry["no"])
     if m and nmn and nmn > (int(m.group(1)), int(m.group(2))):
         return False, "notified after the post (%d-%02d)" % nmn
     for o in others:
-        if o is not entry and len(q & set(o["toks"])) >= len(q & mine) and o["norm"] != entry["norm"]:
+        if o is not entry and o["norm"] != entry["norm"] and len(q & (set(o["toks"]) - set(brand_tokens))) >= len(q & core):
             return False, "the quote fits another option equally well"
     return True, ""
 
@@ -317,7 +336,7 @@ def main():
                     tally["no pick"] += 1
                     res["result"] = "no pick"
                 else:
-                    ok, why = accept(opts[i], quote, row["date"], opts)
+                    ok, why = accept(opts[i], quote, row["date"], opts, nm.brand_tokens_of(row["brand"], row["plat"]))
                     res.update(result="hit" if ok else "refused: " + why, no=opts[i]["no"], product=opts[i]["product"], quote=quote[:120])
                     tally["hit" if ok else "refused"] += 1
             else:
