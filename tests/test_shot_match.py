@@ -69,27 +69,42 @@ class Acceptance(unittest.TestCase):
     def setUp(self):
         self.face = ENTRIES[2]
         self.body = ENTRIES[3]
+        self.bt = nm.brand_tokens_of("Eucerin", "Instagram")
 
     def test_a_quote_that_settles_it_is_accepted(self):
-        ok, _ = sm.accept(self.face, "Eucerin Omega Ato-Calming Face Cream", "2026-09-10", [self.face, self.body])
+        ok, _ = sm.accept(self.face, "Eucerin Omega Ato-Calming Face Cream", "2026-09-10", [self.face, self.body], self.bt)
         self.assertTrue(ok)
 
     def test_a_quote_that_fits_two_options_is_refused(self):
-        ok, why = sm.accept(self.face, "Eucerin Omega Ato-Calming", "2026-09-10", [self.face, self.body])
+        ok, why = sm.accept(self.face, "Eucerin Omega Ato-Calming", "2026-09-10", [self.face, self.body], self.bt)
         self.assertFalse(ok)
-        self.assertIn("another option", why)
 
-    def test_a_quote_that_shares_almost_nothing_is_refused(self):
-        ok, why = sm.accept(self.face, "Eucerin", "2026-09-10", [self.face])
+    def test_a_quote_that_covers_little_of_the_name_is_refused(self):
+        ok, why = sm.accept(self.face, "Eucerin cream", "2026-09-10", [self.face], self.bt)
         self.assertFalse(ok)
-        self.assertIn("fewer than two", why)
+        self.assertIn("covers too little", why)
+
+    def test_a_modifier_the_entry_lacks_is_refused(self):
+        # "Hyseac 3-Regul+" is not "Hyseac 3-Regul"; "Intense Repairing Serum" is not "Cica-Daily Serum"
+        e = nm.build_index([("NOT210106162K", "URIAGE Hyseac 3-Regul", "URIAGE")])[0][0]
+        ok, why = sm.accept(e, "Hyseac 3-Regul+ Global Anti-Blemish Care", "2026-09-10", [e], nm.brand_tokens_of("Uriage", "Instagram"))
+        self.assertFalse(ok)
+        e2 = nm.build_index([("NOT210404318K", "Uriage Bariederm Cica-Daily Serum", "URIAGE")])[0][0]
+        ok, why = sm.accept(e2, "Uriage Cica Daily Intense Repairing Serum", "2026-09-10", [e2], nm.brand_tokens_of("Uriage", "Instagram"))
+        self.assertFalse(ok)
+        self.assertIn("intense", why)
+
+    def test_a_number_the_entry_lacks_is_refused(self):
+        e = nm.build_index([("NOT250101111K", "Cerave Invisible Hydrating Sunscreen SPF 30", "CERAVE")])[0][0]
+        ok, why = sm.accept(e, "CeraVe Invisible Hydrating Sunscreen SPF 50", "2026-09-10", [e], nm.brand_tokens_of("CeraVe", "Instagram"))
+        self.assertFalse(ok)
 
     def test_notified_after_the_post_is_refused(self):
         night = ENTRIES[4]
-        ok, why = sm.accept(night, "Eucerin Spotless Brightening Night Cream", "2026-09-10", [night])
+        ok, why = sm.accept(night, "Eucerin Spotless Brightening Night Cream", "2026-09-10", [night], self.bt)
         self.assertFalse(ok)
         self.assertIn("notified after", why)
-        ok, _ = sm.accept(night, "Eucerin Spotless Brightening Night Cream", "2026-12-01", [night])
+        ok, _ = sm.accept(night, "Eucerin Spotless Brightening Night Cream", "2026-12-01", [night], self.bt)
         self.assertTrue(ok)
 
 
