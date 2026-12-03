@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-03T02:40:14Z",
+ "checked_at": "2026-12-03T03:30:16Z",
  "platforms": [
   {
    "key": "instagram",
@@ -7,7 +7,7 @@
    "state": "live",
    "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
    "links": 6,
-   "at": "2026-12-03T02:40:29Z"
+   "at": "2026-12-03T03:30:33Z"
   },
   {
    "key": "facebook",
@@ -15,7 +15,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 4 advertisement(s) listed for the test page.",
    "links": 4,
-   "at": "2026-12-03T02:40:52Z"
+   "at": "2026-12-03T03:31:11Z"
   },
   {
    "key": "threads",
@@ -23,7 +23,7 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2026-12-03T02:42:12Z"
+   "at": "2026-12-03T03:32:27Z"
   },
   {
    "key": "tiktok",
@@ -38,15 +38,15 @@
    "label": "TikTok accounts",
    "links": null,
    "state": "live",
-   "at": "2026-12-02T03:57:47Z",
-   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-02 11:57 MYT). Only an account's ten newest are visible at a time."
+   "at": "2026-12-03T03:29:07Z",
+   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-03 11:29 MYT). Only an account's ten newest are visible at a time."
   },
   {
    "key": "apify",
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-12-03T02:42:12Z",
+   "at": "2026-12-03T03:32:27Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (0.17 of 10.00 USD used this month). Playwright is only the fallback."
   }
  ],
