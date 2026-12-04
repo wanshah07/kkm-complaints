@@ -945,6 +945,33 @@ The URL itself is also checked at startup: it should look like `https://script.g
 
 ---
 
+### Check now: refreshing the platform pills (4 Dec 2026)
+
+Wan: *"add button to refresh platform"*. The pills in the header come from a file GitHub writes on a schedule (every 3 hours on paper; GitHub skips scheduled runs, so a check can be many hours old). **⟳ Check now**, at the end of the strip, does three things:
+
+1. re-reads the published check at once;
+2. asks the backend to start a new check on GitHub (the *Platform status* workflow), at most once every 5 minutes;
+3. waits, and changes the pills by itself when the new check lands (about 5 minutes; it gives up waiting after 12 and says so).
+
+**One-time setup, about 3 minutes.** A static page cannot start a GitHub workflow, so the backend does it with a token it keeps:
+
+1. Paste the new **`Code.gs`** over the old one → Deploy → Manage deployments → pencil → New version → Deploy.
+2. On GitHub: Settings → Developer settings → **Fine-grained tokens** → Generate new token. Repository access: **Only select repositories** → `kkm-complaints`. Permissions → Repository → **Actions: Read and write**. Nothing else. Copy the token (`github_pat_…`).
+3. On the dashboard press **⟳ Check now**. It says no token is saved and shows a box: paste the token, **Save token**. The backend tries the token against the workflow first; a token that cannot see it is refused there and then. The check starts at once.
+
+The token is stored in the script's properties (`GITHUB_DISPATCH_TOKEN`), like the reviewer key. The page never gets it back, and it can do one thing: start workflows of that one repository. To remove it, save an empty box, or delete the property. Until the setup is done the button still re-reads the published check and links to the workflow's own **Run workflow** button on GitHub.
+
+| The button says | Meaning |
+|---|---|
+| *A new check has started on GitHub* | Wait about 5 minutes; the pills change by themselves |
+| *A check was already started N min ago* | It is waiting for that one; a second is not started inside 5 minutes |
+| *The backend needs the new Code.gs* | Step 1 above has not been done |
+| *No GitHub token is saved yet* | Step 2 and 3 above |
+| *GitHub refused the saved token…* | The token expired, was revoked, or lacks **Actions: Read and write** on this repository: save a new one in the box |
+| *The new check has not landed yet* | GitHub was slow to start the run; the pills still update when it finishes |
+
+A pill that says `old` while a sweep is running is not a fault: the check does not test Instagram and Threads while a sweep is using the login, and republishes their last real result.
+
 ### Clicks show at once (27 Nov 2026)
 
 **What was slow, measured with 8,600 complaints.** Two things, and they added up:

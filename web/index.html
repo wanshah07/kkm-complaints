@@ -191,6 +191,7 @@
       <span class="text-slate-500 shrink-0">Scraper</span>
       <span id="platPills" class="flex items-center gap-1.5"></span>
       <span id="platWhen" class="text-slate-500 shrink-0"></span>
+      <button id="platCheck" type="button" class="shrink-0 rounded-full border border-slate-300 bg-white px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60" title="Check every platform again now. A new check takes about 5 minutes.">⟳ Check now</button>
     </div>
     <p id="platDetail" class="hidden mt-1 text-xs text-slate-600"></p>
   </div>
@@ -2716,6 +2717,84 @@ async function loadPlatStatus() {
   } catch (e) { box.classList.add('hidden'); }
 }
 loadPlatStatus(); setInterval(loadPlatStatus, 600000);
+
+// "Check now" (Wan, 4 Dec 2026: "add button to refresh platform"). The pills are a file GitHub writes on a schedule it
+// often skips, so an old check could only be waited out. The button asks the backend to start a new check on GitHub
+// (Code.gs status_refresh, which keeps the GitHub token; this page never sees it), re-reads the published file at once,
+// and then watches for the new check to land. Where the backend cannot start one (no token saved yet, an older Code.gs,
+// not connected) it says so in words, offers the token box, and links to the workflow's own Run button on GitHub.
+const PLAT_RUN_URL = 'https://github.com/wanshah07/kkm-complaints/actions/workflows/platform-status.yml';
+const PLAT_POLL_MS = 30000, PLAT_POLL_MAX = 24;                      // 30 s x 24 = 12 minutes
+let platPolling = null;
+function platSay(text, opts = {}) {
+  const el = $('platDetail'); el.textContent = ''; platDetailKey = '';
+  $('platPills').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', 'false'));
+  el.append(text);
+  if (opts.token) {
+    const box = document.createElement('span'); box.className = 'inline-flex items-center gap-1 ml-2 align-middle';
+    const inp = document.createElement('input'); inp.type = 'password'; inp.id = 'platToken'; inp.autocomplete = 'off'; inp.placeholder = 'github_pat_…';
+    inp.setAttribute('aria-label', 'GitHub token for the Check now button'); inp.className = 'rounded border border-slate-300 px-2 py-1 text-xs w-44';
+    const save = document.createElement('button'); save.type = 'button'; save.id = 'platTokenSave'; save.textContent = 'Save token';
+    save.className = 'rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium hover:bg-slate-50';
+    save.addEventListener('click', async () => {
+      const v = inp.value.trim(); if (!v) { inp.focus(); return; }
+      save.disabled = true; save.textContent = 'Checking the token…';
+      try { const d = await api('status_token_set', { token: v }, 30000); inp.value = ''; toast(d.message || 'Token saved'); platCheckNow(); }
+      catch (e) { save.disabled = false; save.textContent = 'Save token'; toast(/Unknown action/.test(e.message) ? 'The backend needs the new Code.gs (a new version) first.' : e.message, 6000); }
+    });
+    const how = document.createElement('a'); how.href = 'https://github.com/settings/personal-access-tokens/new'; how.target = '_blank'; how.rel = 'noopener';
+    how.className = 'underline text-blue-700'; how.textContent = 'Create one \u2197';
+    how.title = 'Fine-grained token, this repository only, permission "Actions: Read and write"';
+    box.append(inp, save, how); el.append(box);
+  }
+  if (opts.link) {
+    const a = document.createElement('a'); a.href = opts.link; a.target = '_blank'; a.rel = 'noopener';
+    a.className = 'ml-2 underline text-blue-700'; a.textContent = 'Run it on GitHub \u2197';
+    el.append(a);
+  }
+  el.classList.remove('hidden');
+}
+function platWatch(before, btn, label) {
+  clearInterval(platPolling); let n = 0;
+  btn.disabled = true; btn.textContent = '\u27F3 Checking\u2026';
+  platPolling = setInterval(async () => {
+    n++;
+    await loadPlatStatus();
+    const landed = platCheckedAt && platCheckedAt !== before && !(Date.parse(platCheckedAt) < Date.parse(before));
+    if (!landed && n < PLAT_POLL_MAX) return;
+    clearInterval(platPolling); platPolling = null; btn.disabled = false; btn.textContent = label;
+    if (landed) { $('platDetail').classList.add('hidden'); toast('Platform status updated'); }
+    else platSay('The new check has not landed yet. GitHub can be slow to start one; the pills update by themselves when it does.', { link: PLAT_RUN_URL });
+  }, PLAT_POLL_MS);
+}
+async function platCheckNow() {
+  const btn = $('platCheck'); if (!btn || btn.disabled) return;
+  const label = '\u27F3 Check now', before = platCheckedAt;
+  btn.disabled = true; btn.textContent = '\u27F3 Asking\u2026';
+  let d = null, err = '';
+  if (cfg.backend && cfg.key) { try { d = await api('status_refresh', {}, 30000); } catch (e) { err = e.message; } }
+  await loadPlatStatus();                                               // what is published right now, whatever happens next
+  if (d && d.reason === 'cooldown' && d.asked_at && Date.parse(platCheckedAt) > Date.parse(d.asked_at)) {
+    // the check that was asked for a few minutes ago is the one now showing: nothing to wait for
+    btn.disabled = false; btn.textContent = label;
+    platSay('The check started a few minutes ago has landed: the pills show it. A new one can be started in ' + Math.max(1, Math.ceil((d.wait_s || 60) / 60)) + ' min.');
+    return;
+  }
+  if (d && (d.started || d.reason === 'cooldown')) {
+    platSay(d.started ? 'A new check has started on GitHub. It takes about 5 minutes; the pills change here when it lands.'
+                      : (d.message || 'A check is already on its way.') + ' The pills change here when it lands.');
+    platWatch(before, btn, label);
+    return;
+  }
+  btn.disabled = false; btn.textContent = label;
+  const link = (d && d.run_url) || PLAT_RUN_URL;
+  if (!cfg.backend || !cfg.key) platSay('Showing the last published check. Connect to the backend to start a new one from here.', { link });
+  else if (/Unknown action/.test(err)) platSay('Showing the last published check. The backend needs the new Code.gs (a new version) before this button can start one.', { link });
+  else if (err) platSay('Showing the last published check. The backend did not answer (' + err + ').', { link });
+  else platSay('Showing the last published check. ' + (d.message || 'A new check could not be started.'),
+               { link, token: d.reason === 'no_token' || /^github_(401|403|404)$/.test(d.reason || '') });
+}
+$('platCheck').addEventListener('click', platCheckNow);
 
 // Dialogs (audit 15 Nov 2026): none of the drawers and pop-ups said it was a dialog, held keyboard focus, or gave
 // focus back on closing. Done here in one place by watching each one open and close, so no open/close function

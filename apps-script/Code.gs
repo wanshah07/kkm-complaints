@@ -834,12 +834,85 @@ function handleApi_(action, body, p) {
                             return heldFile_(body.url, body.route);
       case 'held_dismiss':  if (!viewer) return deny;
                             return heldDismiss_(body.url);
+      // --- platform status "Check now" (4 Dec 2026): dashboard key only, never the scraper token ---
+      case 'status_refresh': if (!isAuthorisedViewer_(p.key)) return deny;
+                            return statusRefresh_();
+      case 'status_token_set': if (!isAuthorisedViewer_(p.key)) return deny;
+                            return statusTokenSet_(body.token);
       default:              return { ok: false, error: 'Unknown action: ' + action };
     }
   } catch (err) {
     console.error(err);
     return { ok: false, error: String(err && err.message || err) };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Platform status "Check now" (Wan, 4 Dec 2026: "add button to refresh platform").
+// The pills in the dashboard header come from status.json, which the GitHub workflow platform-status.yml
+// writes every 3 hours on paper and less often in practice (GitHub skips scheduled runs). The page is a static
+// file and cannot start a workflow by itself, so this asks GitHub to start one, with a token kept here:
+//   Script property GITHUB_DISPATCH_TOKEN  a fine-grained GitHub token for the one repository, permission
+//                                          "Actions: Read and write" and nothing else
+//   Script property GITHUB_REPO            owner/name; default wanshah07/kkm-complaints
+// The token is never returned, logged or echoed. At most one check is started every 5 minutes: each check opens
+// a browser on a GitHub runner, and a second one would only wait behind the first.
+// ---------------------------------------------------------------------------
+var STATUS_REFRESH_GAP_MS = 5 * 60 * 1000;
+var STATUS_WORKFLOW = 'platform-status.yml';
+
+function statusRepo_() {
+  var r = String(PROPS.getProperty('GITHUB_REPO') || 'wanshah07/kkm-complaints').trim();
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r) ? r : 'wanshah07/kkm-complaints';
+}
+
+function githubCall_(method, path, token, payload) {
+  var opt = { method: method, muteHttpExceptions: true,
+              headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } };
+  if (payload) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(payload); }
+  return UrlFetchApp.fetch('https://api.github.com/' + path, opt).getResponseCode();
+}
+
+// In words, what a GitHub answer means for the person who pressed the button. Never includes the token.
+function githubWhy_(code) {
+  if (code === 401) return 'GitHub refused the saved token (it has expired or was revoked). Save a new one.';
+  if (code === 403) return 'GitHub refused the saved token for this action: it needs the permission "Actions: Read and write" on this repository.';
+  if (code === 404) return 'The saved token cannot see the repository or its Platform status workflow: give it access to this repository.';
+  if (code === 422) return 'GitHub would not start the check (the workflow cannot be started by hand, or the branch name is wrong).';
+  return 'GitHub answered HTTP ' + code + '. Try again in a minute.';
+}
+
+function statusRefresh_() {
+  var token = String(PROPS.getProperty('GITHUB_DISPATCH_TOKEN') || '').trim();
+  var runUrl = 'https://github.com/' + statusRepo_() + '/actions/workflows/' + STATUS_WORKFLOW;
+  if (!token) {
+    return { ok: true, started: false, reason: 'no_token', run_url: runUrl,
+             message: 'No GitHub token is saved yet, so this page cannot start a new check by itself.' };
+  }
+  var now = Date.now(), last = Number(PROPS.getProperty('STATUS_REFRESH_AT') || 0);
+  if (last && now - last < STATUS_REFRESH_GAP_MS) {
+    var wait = Math.ceil((STATUS_REFRESH_GAP_MS - (now - last)) / 1000);
+    return { ok: true, started: false, reason: 'cooldown', wait_s: wait, asked_at: new Date(last).toISOString(), run_url: runUrl,
+             message: 'A check was already started ' + Math.max(1, Math.round((now - last) / 60000)) + ' min ago and is still on its way.' };
+  }
+  var code = githubCall_('post', 'repos/' + statusRepo_() + '/actions/workflows/' + STATUS_WORKFLOW + '/dispatches', token, { ref: 'main' });
+  if (code === 204) {
+    PROPS.setProperty('STATUS_REFRESH_AT', String(now));
+    return { ok: true, started: true, asked_at: new Date(now).toISOString(), run_url: runUrl,
+             message: 'A new check has started. It takes about 5 minutes; this page shows it when it lands.' };
+  }
+  return { ok: true, started: false, reason: 'github_' + code, run_url: runUrl, message: githubWhy_(code) };
+}
+
+// Save the token after proving it can see the workflow, so a mistyped token is refused here and not at the first press.
+function statusTokenSet_(token) {
+  token = String(token || '').trim();
+  if (!token) { PROPS.deleteProperty('GITHUB_DISPATCH_TOKEN'); return { ok: true, saved: false, message: 'The saved GitHub token was removed.' }; }
+  if (!/^[A-Za-z0-9_]{20,255}$/.test(token)) return { ok: false, error: 'That does not look like a GitHub token.' };
+  var code = githubCall_('get', 'repos/' + statusRepo_() + '/actions/workflows/' + STATUS_WORKFLOW, token);
+  if (code !== 200) return { ok: false, error: githubWhy_(code) };
+  PROPS.setProperty('GITHUB_DISPATCH_TOKEN', token);
+  return { ok: true, saved: true, message: 'Token saved. Press Check now.' };
 }
 
 // ---------------------------------------------------------------------------
