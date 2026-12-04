@@ -42,6 +42,7 @@ from scraper import Scraper, canonical_url, date_allowed
 from webfeeds import WEB_TYPE_LABEL, WebCollector, load_web_rows
 from tiktok_links import TikTokLinks, link_meta, parse_links
 from ig_hashtag import InstagramHashtag, clean_tags
+from ad_keyword import ADVERTISER_TYPE, AdKeyword, clean_keywords
 from uploader import AppsScriptClient, DriveUploader, attach_screenshot
 
 def _myt():
@@ -357,6 +358,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--exclude-owner", nargs="+", metavar="WORD", default=[],
                     help="with --hashtag: skip posts whose account handle contains this word (the subject's own "
                          "official accounts, e.g. skintific)")
+    ap.add_argument("--ad-keyword", nargs="+", metavar="WORD",
+                    help="review the advertisements Meta's Ad Library lists for this keyword in Malaysia "
+                         "(run.ad_library_country), from ANY advertiser, instead of walking Targets rows. No login. "
+                         "--exclude-owner drops the subject's own official pages. Separate two phrases with a comma. "
+                         "Wan, 4 Dec 2026: Skintific advertisements that are not from its official page.")
     ap.add_argument("--since", metavar="YYYY-MM-DD",
                     help="review only posts published on/after this date, for this run only (overrides "
                          "run.min_post_date in config.yaml; a post with no readable date is judged as before). "
@@ -462,17 +468,31 @@ def main(argv: Optional[List[str]] = None) -> int:
     web_mode = args.only_type == "web"
     tt_mode = bool(args.tiktok_links)
     ht_mode = bool(args.hashtag)
-    link_mode = tt_mode or ht_mode     # posts are named by link / hashtag, not walked from Targets rows
+    ad_mode = bool(args.ad_keyword) and not ht_mode
+    link_mode = tt_mode or ht_mode or ad_mode     # posts are named by link / hashtag / keyword, not walked from Targets rows
     tt_links: List[str] = []
     # Links-tab runs HOLD what they find instead of filing it (Wan, 5 Oct 2026): an Unacceptable or Risky verdict
     # waits in the panel with an "Add to database" button, and only his click files it.
     tt_hold = tt_mode and os.environ.get("LINKS_REPORT") == "1" and not args.dry_run and client is not None
     held_records: Dict[str, dict] = {}
     ht_keep_owners = set()
+    # A post found by hashtag or keyword belongs to whoever posted it. When that account is a row in the Targets tab the
+    # reviewer is told the row's own Type (Doctor, Pharmacist, ...), so a doctor talking about the subject is judged as a
+    # doctor, not as an unknown promoter (Wan, 4 Dec 2026: "target if any doctor talk about skintific").
+    owner_types: Dict[str, str] = {}
+    ad_page_rows: Dict[str, dict] = {}
     if ht_mode:
         # accounts Wan put in the Targets tab are kept whatever their caption looks like
         ht_keep_owners = {str(h).lower() for b in brands for plat, h in (b.get("handles") or {}).items()
                           if plat == "Instagram" and h}
+        owner_types = {str(h).lower(): str(b.get("type") or "") for b in brands
+                       for plat, h in (b.get("handles") or {}).items()
+                       if plat == "Instagram" and h
+                       and str(b.get("type") or "").strip().lower() not in ("", "brand", "own", "company")}
+        brands = []
+    if ad_mode:
+        ad_page_rows = {str(h).lower(): {"name": b.get("name", ""), "type": str(b.get("type") or "")} for b in brands
+                        for plat, h in (b.get("handles") or {}).items() if plat == "Facebook" and h}
         brands = []
     if tt_mode:
         tt_links, tt_bad = parse_links(os.environ.get("TIKTOK_LINKS", ""))
@@ -594,6 +614,22 @@ def main(argv: Optional[List[str]] = None) -> int:
         scraper.known_urls = known
         planned = scraper.plan(brands)
         log.info("hashtag review: %s (at most %d new post(s) opened per tag)", ", ".join("#" + t for t in tags), cap)
+    elif ad_mode:
+        words = clean_keywords(args.ad_keyword)
+        if not words:
+            log.error("--ad-keyword needs at least one word, e.g. --ad-keyword skintific")
+            report["errors"].append("no usable ad keyword")
+            _write_report(run_dir, report)
+            return 1
+        cap = run_cfg.get("max_new_posts_per_visit") or int(run_cfg.get("max_ads_per_page", 60) or 60)
+        scraper = AdKeyword(cfg, os.path.join(run_dir, "screenshots"), words,
+                            exclude_words=[w.lower() for w in (args.exclude_owner or [])], max_ads=cap,
+                            page_rows=ad_page_rows)
+        scraper.known_urls = known
+        planned = scraper.plan(brands)
+        report["ad_keywords"] = words
+        log.info("Ad Library keyword review: %s in %s (at most %d new advertisement(s) per keyword)",
+                 ", ".join(repr(w) for w in words), str(run_cfg.get("ad_library_country", "MY")).upper(), cap)
     elif web_mode:
         scraper = _wc
         scraper.known_urls = known
@@ -628,7 +664,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             # brand's own TikTok page is judged as the brand's page, with the row's product hints. A pasted
             # link carries no such row and is judged as before.
             def get(self, k, d=None):
-                return _tt_rows[k]["type"] if k in _tt_rows else "KOL"
+                if k in _tt_rows:
+                    return _tt_rows[k]["type"]
+                if ad_mode:
+                    # the advertiser's own Targets row type when it has one, else "an advertiser that is not the brand"
+                    return getattr(scraper, "advertiser_types", {}).get(k) or ADVERTISER_TYPE
+                # a hashtag post by an account in the Targets tab keeps that row's Type (a doctor is judged as a doctor)
+                return owner_types.get(str(k).lower()) or "KOL"
         _tt_rows = {m["name"]: m for m in link_meta().values()}
         types = _AllKOL()
         hints = {name: m["hints"] for name, m in _tt_rows.items()}

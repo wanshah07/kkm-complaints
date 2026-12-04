@@ -38,6 +38,10 @@
 
 name: KKM complaint scraper
 
+# A run that reads only Meta's Ad Library by keyword presents no login to anybody. Its title says so, and the login rest
+# guard (tools/login_rest.py) neither holds it back nor counts its minutes against the saved login's daily budget.
+run-name: ${{ inputs.ad_keyword && format('KKM ads keyword - {0} (no login)', inputs.ad_keyword) || 'KKM complaint scraper' }}
+
 on:
   schedule:
     - cron: '30 15 * * 5'       # Friday 15:30 UTC = Friday 23:30 MYT: the weekly full run
@@ -91,8 +95,12 @@ on:
         type: choice
         options: ['', 'loose', 'strict']
         default: ''
+      ad_keyword:
+        description: 'Instead of walking Targets rows: review the advertisements Meta''s Ad Library lists for this keyword in Malaysia, from ANY advertiser (e.g. skintific). No login. Use with exclude_owner to drop the official pages; max_open caps the new advertisements read (default 60).'
+        type: string
+        default: ''
       exclude_owner:
-        description: 'With hashtag: skip posts whose account handle contains this word (the official accounts, e.g. skintific)'
+        description: 'With hashtag or ad_keyword: skip posts whose account handle or advertiser name contains this word (the official accounts, e.g. skintific)'
         type: string
         default: ''
       focus:
@@ -140,7 +148,7 @@ jobs:
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           FORCE: ${{ github.event.inputs.ignore_rest }}
-          BYPASS: ${{ github.event.inputs.selftest }}
+          BYPASS: ${{ github.event.inputs.selftest || github.event.inputs.ad_keyword }}
           IG_REST_MINUTES: ${{ vars.IG_REST_MINUTES }}
           IG_DAILY_MINUTES: ${{ vars.IG_DAILY_MINUTES }}
           IG_REST_GUARD: ${{ vars.IG_REST_GUARD }}
@@ -235,6 +243,7 @@ jobs:
           IN_FOCUS: ${{ inputs.focus || '' }}
           IN_SINCE: ${{ inputs.since || '' }}
           IN_HASHTAG: ${{ inputs.hashtag || '' }}
+          IN_AD_KEYWORD: ${{ inputs.ad_keyword || '' }}
           IN_EXCLUDE_OWNER: ${{ inputs.exclude_owner || '' }}
           IN_MALAYSIA: ${{ inputs.malaysia || '' }}
           IN_SELFTEST: ${{ inputs.selftest || '' }}
@@ -253,6 +262,7 @@ jobs:
           if [ -n "$IN_FOCUS" ]; then ARGS+=(--focus "$IN_FOCUS"); fi
           if [ -n "$IN_SINCE" ]; then ARGS+=(--since "$IN_SINCE"); fi
           if [ -n "$IN_HASHTAG" ]; then read -ra H <<< "$IN_HASHTAG"; ARGS+=(--hashtag "${H[@]}"); fi
+          if [ -n "$IN_AD_KEYWORD" ]; then read -ra K <<< "$IN_AD_KEYWORD"; ARGS+=(--ad-keyword "${K[@]}"); fi
           if [ -n "$IN_MALAYSIA" ]; then ARGS+=(--malaysia "$IN_MALAYSIA"); fi
           if [ -n "$IN_EXCLUDE_OWNER" ]; then read -ra X <<< "$IN_EXCLUDE_OWNER"; ARGS+=(--exclude-owner "${X[@]}"); fi
           # A selftest replaces the run rather than adding to it: no browser, no scrape, no writes.

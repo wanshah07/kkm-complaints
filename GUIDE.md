@@ -673,7 +673,7 @@ How a sweep reads an Instagram account now:
 The secret is `APIFY_TOKEN`. The dashboard strip has an **Apify** pill (live / degraded / down, with the month's usage), and Instagram shows **live**
 while Apify answers even if the saved login has ended. Check the token any time with the **Apify token check** workflow; **Apify probe** shows what an
 actor returns for one account. Measured cost: about US$0.003 a post (8 posts of one account: 1.9 cents). The free plan's cap is US$10 a month, so a daily sweep of the 45 brand accounts at 3 days / 6 posts is about US$0.3 a day, near the cap; a bigger plan lets you widen it.  watch the pill, and lower `APIFY_POSTS_PER_PROFILE`
-or `APIFY_NEWER_THAN_DAYS` before raising the cap. Not yet moved to Apify: Instagram hashtag runs, Threads, TikTok accounts (they still use Playwright).
+or `APIFY_NEWER_THAN_DAYS` before raising the cap. Instagram hashtag runs moved to Apify on 4 Dec 2026 (see "One brand, from everybody but its own pages" in section 7). Not yet moved: Threads, TikTok accounts (they still use Playwright).
 
 ### Making the saved Instagram login last (26 Nov 2026)
 
@@ -809,6 +809,19 @@ GitHub → repo → **Actions** → *KKM complaint scraper* → **Run workflow**
 | `platform` | `Instagram`, `Facebook` or `Threads` |
 
 Running twice never duplicates rows. Dedupe is by post URL, normalised so tracking parameters do not fool it.
+
+### One brand, from everybody but its own pages (4 Dec 2026)
+
+Wan: *"fokus all skintific ads only for malaysia, exclude their official platform, target if any doctor talk about skintific"*. Two inputs of the same workflow find posts **about** a brand that are **not** on the brand's own pages. Neither needs a login of ours.
+
+| What | Inputs | What it reads |
+|---|---|---|
+| **Advertisements in Malaysia** | `ad_keyword` = `skintific`, `exclude_owner` = `skintific` | Meta's Ad Library, searched by keyword and limited to Malaysia: every running advertisement that carries the word, from any advertiser (a reseller, a clinic, a doctor's page). The Library's own country filter is the Malaysia filter. An advertiser whose name or page handle carries the `exclude_owner` word is the official page and is skipped. |
+| **Instagram posts** | `hashtag` = `skintificmy skintificmalaysia`, `malaysia` = `strict`, `exclude_owner` = `skintific`, `focus` = `skintific`, `since` = `2026-01-01` | The posts Instagram lists under those hashtags, from anybody, read through Apify (the saved login is only the fallback). `strict` keeps only posts that show a Malaysian signal; an account already in the Targets tab is kept whatever its caption says. |
+
+Each row's Brand is the account or advertiser that posted. **A doctor is judged as a doctor**: when the posting account (Instagram) or the advertiser's page (Facebook) is a row in the Targets tab, the reviewer is told that row's Type, so the professional-endorsement test (Annex I Part 10 s.4.1) is applied to a doctor, pharmacist or clinic and not to "an unknown promoter". Add a doctor to Targets and the next run treats them so.
+
+An `ad_keyword` run is titled *"KKM ads keyword - … (no login)"*. The login rest guard does not hold it back and does not count its minutes against the saved login, because it presents no login to anybody. `max_open` caps the new advertisements (default 60) or posts per hashtag (default 40) read in one run; the rest wait for the next run.
 
 **From your own PC** instead, in the `scraper` folder: `run_windows.bat --dry-run`, or `run_windows.bat` for a live run. Your home connection is treated more kindly by Instagram than GitHub's servers are, so this is the more reliable route if datacenter blocks persist.
 
