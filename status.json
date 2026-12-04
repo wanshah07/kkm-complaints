@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-03T03:30:16Z",
+ "checked_at": "2026-12-04T04:33:11Z",
  "platforms": [
   {
    "key": "instagram",
@@ -7,7 +7,7 @@
    "state": "live",
    "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
    "links": 6,
-   "at": "2026-12-03T03:30:33Z"
+   "at": "2026-12-04T04:33:25Z"
   },
   {
    "key": "facebook",
@@ -15,7 +15,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 4 advertisement(s) listed for the test page.",
    "links": 4,
-   "at": "2026-12-03T03:31:11Z"
+   "at": "2026-12-04T04:33:48Z"
   },
   {
    "key": "threads",
@@ -23,15 +23,15 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2026-12-03T03:32:27Z"
+   "at": "2026-12-04T04:35:08Z"
   },
   {
    "key": "tiktok",
    "label": "TikTok links",
    "links": null,
    "state": "live",
-   "at": "2026-12-02T09:31:07Z",
-   "detail": "The link checker is running (last run 2026-12-02 17:31 MYT). Works on links you paste into the Links tab."
+   "at": "2026-12-03T11:59:50Z",
+   "detail": "The link checker is running (last run 2026-12-03 19:59 MYT). Works on links you paste into the Links tab."
   },
   {
    "key": "tiktok_auto",
@@ -46,19 +46,19 @@
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-12-03T03:32:27Z",
+   "at": "2026-12-04T04:35:09Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (0.17 of 10.00 USD used this month). Playwright is only the fallback."
   }
  ],
  "notes": [],
  "session_days_left": {
-  "instagram": 358.1,
+  "instagram": 357.1,
   "facebook": null,
-  "threads": 358.1
+  "threads": 357.1
  },
  "last_sweep": {
   "conclusion": "success",
-  "at": "2026-12-02T17:44:40Z",
+  "at": "2026-12-03T22:34:05Z",
   "title": "KKM complaint scraper"
  },
  "overall": "live"
