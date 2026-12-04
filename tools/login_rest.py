@@ -13,10 +13,11 @@ can say which signal does it. What we control is how much and how evenly the log
   * BUDGET   across any rolling 24 hours the runs that used it add up to less than IG_DAILY_MINUTES (default 200: two full
              100-minute sweeps, or one sweep and the daily account check and a short hashtag run).
 
-"Runs that used it" = the sweep (scraper.yml, hashtag runs included), the account check, and the hashtag probe: the workflows
+"Runs that used it" = the sweep (scraper.yml), the account check, and the hashtag probe: the workflows
 that share the concurrency group kkm-complaint-scraper. A run shorter than 15 minutes is ignored (a selftest, a run this very guard skipped,
 which must not restart the rest, or a sweep Apify served, which takes minutes and hardly touches the login). A run titled
-"... (no login)" is ignored whatever its length: an Ad Library keyword run reads Meta's public Library and presents no login.
+"... (no login)" is ignored whatever its length: an Ad Library keyword run reads Meta's public Library, and a hashtag run is
+read through Apify (4 Dec 2026), so neither presents the login. The hashtag probe (ig-hashtag-probe.yml) still does.
 
 The daily account check (REST=off) is held only to the budget, not the rest: it follows the daily sweep by design and only
 opens profiles, so a rest rule would skip it every night.
@@ -93,7 +94,7 @@ def decide(intervals, now, rest_min=90, daily_min=200, event="schedule", force=F
     if not guard:
         return {"ok": True, "reason": "login rest guard is off (IG_REST_GUARD=off)", "allowed_at": None}
     if bypass:
-        return {"ok": True, "reason": "this run does not use the login (a selftest, or an Ad Library keyword run)", "allowed_at": None}
+        return {"ok": True, "reason": "this run does not use the login (a selftest, an Ad Library keyword run, or a hashtag run read through Apify)", "allowed_at": None}
     last_end = max((e for _, e in intervals), default=None)
     total = sum((e - s).total_seconds() for s, e in intervals) / 60.0
     rest_ok_at = last_end + timedelta(minutes=rest_min) if last_end else None

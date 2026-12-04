@@ -38,9 +38,12 @@
 
 name: KKM complaint scraper
 
-# A run that reads only Meta's Ad Library by keyword presents no login to anybody. Its title says so, and the login rest
-# guard (tools/login_rest.py) neither holds it back nor counts its minutes against the saved login's daily budget.
-run-name: ${{ inputs.ad_keyword && format('KKM ads keyword - {0} (no login)', inputs.ad_keyword) || 'KKM complaint scraper' }}
+# Two kinds of run present no login to anybody: an Ad Library keyword run (Meta's public Library) and a hashtag run (Apify
+# lists the posts; scraper/ig_hashtag.py never falls back to the saved login here, because IG_HASHTAG_LOGIN is not passed).
+# The title says so, and the login rest guard (tools/login_rest.py) neither holds such a run back nor counts its minutes
+# against the saved login's daily budget. If IG_HASHTAG_LOGIN is ever added to the env below, take the hashtag half out
+# of this title and out of BYPASS in the rest job: a run that uses the login must be counted.
+run-name: ${{ inputs.ad_keyword && format('KKM ads keyword - {0} (no login)', inputs.ad_keyword) || inputs.hashtag && format('KKM hashtags - {0} (no login)', inputs.hashtag) || 'KKM complaint scraper' }}
 
 on:
   schedule:
@@ -148,7 +151,7 @@ jobs:
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           FORCE: ${{ github.event.inputs.ignore_rest }}
-          BYPASS: ${{ github.event.inputs.selftest || github.event.inputs.ad_keyword }}
+          BYPASS: ${{ github.event.inputs.selftest || github.event.inputs.ad_keyword || github.event.inputs.hashtag }}
           IG_REST_MINUTES: ${{ vars.IG_REST_MINUTES }}
           IG_DAILY_MINUTES: ${{ vars.IG_DAILY_MINUTES }}
           IG_REST_GUARD: ${{ vars.IG_REST_GUARD }}

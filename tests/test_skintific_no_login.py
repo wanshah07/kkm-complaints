@@ -217,10 +217,21 @@ class Wiring(unittest.TestCase):
 
     def test_the_title_marks_a_no_login_run_and_the_guard_lets_it_through(self):
         title = re.search(r"^run-name: (.*)$", self.wf, re.M).group(1)
-        self.assertIn(lr.NO_LOGIN_MARK, title)
+        self.assertEqual(title.count(lr.NO_LOGIN_MARK), 2)                   # the keyword run and the hashtag run
         self.assertIn("inputs.ad_keyword", title)
-        self.assertIn("'KKM complaint scraper'", title)                      # every other run keeps its name
-        self.assertIn("github.event.inputs.ad_keyword", re.search(r"BYPASS: (.*)", self.wf).group(1))
+        self.assertIn("inputs.hashtag", title)
+        self.assertTrue(title.rstrip(" }").endswith("'KKM complaint scraper'"))   # every other run keeps its name
+        bypass = re.search(r"BYPASS: (.*)", self.wf).group(1)
+        self.assertIn("github.event.inputs.ad_keyword", bypass)
+        self.assertIn("github.event.inputs.hashtag", bypass)
+
+    def test_a_hashtag_run_on_github_cannot_use_the_login(self):
+        # the title promises "no login", so the variable that turns the login fallback on must not reach the job
+        self.assertNotIn("IG_HASHTAG_LOGIN:", self.wf)
+        with mock.patch.dict(os.environ, {"IG_HASHTAG_LOGIN": ""}):
+            self.assertFalse(ih.login_fallback())
+        with mock.patch.dict(os.environ, {"IG_HASHTAG_LOGIN": "1"}):
+            self.assertTrue(ih.login_fallback())
 
     def test_main_accepts_the_flag_and_tells_the_reviewer_who_posted(self):
         src = (ROOT / "scraper" / "main.py").read_text(encoding="utf-8")

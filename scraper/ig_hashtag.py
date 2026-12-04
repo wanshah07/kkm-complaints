@@ -17,8 +17,13 @@ often carries only a display name.
 
 Apify first (4 Dec 2026): opening a hashtag's result page needs the saved Instagram login, and Instagram ended it. Apify's
 hashtag scraper lists the same posts with no login of ours and already carries each post's account, caption and date, so no
-post page is opened at all: the only browser work left is the evidence picture, taken from the post's public embed. A tag
-Apify does not serve (no token, plan spent, a failed run) is read the old way, exactly as before.
+post page is opened at all: the only browser work left is the evidence picture, taken from the post's public embed.
+
+No login unless asked for. A tag Apify does not serve (plan spent, a failed run) is reported as not read and left for the
+next run; the saved login is NOT presented. That keeps a hashtag run a no-login run, which is what lets the login rest
+guard leave it alone (scraper.yml titles it "(no login)"). The old route (the saved login opening the hashtag's result
+page) is still here for a machine that has no Apify token and a login Instagram accepts, e.g. a home PC: set
+IG_HASHTAG_LOGIN=1. The GitHub workflow does not pass that variable, so on GitHub a hashtag run never uses the login.
 """
 from __future__ import annotations
 
@@ -43,6 +48,11 @@ _HANDLE = r"[A-Za-z0-9_.]{2,30}"
 _DATE = r"[A-Z][a-z]+ \d{1,2}, \d{4}"
 # '243 likes, 62 comments - alena.m.ugc on April 28, 2026: "..."'  or  'syhznr on December 6, 2025: "..."'
 _CAPTION_OWNER = re.compile(rf"(?:^|\s-\s)({_HANDLE}) on {_DATE}", re.U)
+
+
+def login_fallback() -> bool:
+    """True only when IG_HASHTAG_LOGIN asks for the saved login as the fallback (see the note at the top)."""
+    return (os.getenv("IG_HASHTAG_LOGIN") or "").strip().lower() in ("1", "true", "on", "yes")
 
 
 def clean_tags(raw) -> List[str]:
@@ -225,9 +235,15 @@ class InstagramHashtag(Scraper):
                                  tag, time.time() - t0, info["opened"], info["known"], info["official"], info["not_my"])
                         yield from self._by_owner(posts)
                         continue
-                    if feed:
-                        log.info("[#%s/Instagram] Apify did not serve it (%s): reading it with the saved login", tag,
-                                 feed.why_not("#" + tag) or "no answer")
+                    why = (feed.why_not("#" + tag) or "no answer") if feed else "no Apify token (APIFY_TOKEN), or APIFY_MODE=off"
+                    if not login_fallback():
+                        err = f"Apify did not serve #{tag} ({why}); the saved login is not used for hashtags (IG_HASHTAG_LOGIN=1 turns it on)"
+                        self.report_tags[tag] = {"links": 0, "opened": 0, "known": 0, "official": 0, "not_my": 0, "error": err}
+                        log.warning("[#%s/Instagram] %s", tag, err)
+                        yield TargetResult(brand=f"#{tag}", platform="Instagram", profile_url=SEARCH_URL.format(tag=tag),
+                                           error=err, truncated=True)
+                        continue
+                    log.info("[#%s/Instagram] Apify did not serve it (%s): reading it with the saved login (IG_HASHTAG_LOGIN)", tag, why)
                     if ctx is None:
                         ctx = self._context(browser)
                     links, err = self._links_for(ctx, tag)
