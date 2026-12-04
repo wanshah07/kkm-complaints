@@ -1,0 +1,62 @@
+# Skintific, from everybody but its own pages, on a schedule (Wan, 4 Dec 2026: "weekly hashtag, daily ads, target
+# partnership ads").
+#
+#   DAILY   12:41 MYT  advertisements: Meta's Ad Library, keyword "skintific", Malaysia only, any advertiser. The official
+#                      page's own advertisements are skipped; a creator's partnership advertisement ("<creator> with
+#                      Skintific -Malaysia") is kept and filed under the creator. No login, no cost.
+#   WEEKLY  Mon 13:17 MYT  Instagram hashtags through Apify, Malaysian posts only, official accounts skipped. About
+#                      US$0.003 a post, roughly US$0.5 a run: weekly fits Apify's free plan, daily would not (US$14 a month).
+#
+# This workflow reads nothing itself. It starts the ordinary scraper workflow with the right inputs, so there is still ONE
+# place that scrapes, reviews and files (scraper.yml), and a run started here is the same as one started by hand: titled
+# "(no login)", left alone by the login rest guard, in the no-login concurrency group. GitHub fires schedules late, sometimes
+# by hours; the times above are the earliest.
+#
+# To change what is watched, edit the env block of the step below, or press Run workflow and pick one.
+name: Skintific watch
+
+on:
+  schedule:
+    - cron: '41 4 * * *'     # 04:41 UTC = 12:41 MYT, every day: advertisements
+    - cron: '17 5 * * 1'     # 05:17 UTC Monday = 13:17 MYT Monday: Instagram hashtags
+  workflow_dispatch:
+    inputs:
+      which:
+        description: 'ads = the daily advertisement search; hashtag = the weekly Instagram hashtag review'
+        type: choice
+        options: [ads, hashtag]
+        default: ads
+
+concurrency:
+  group: kkm-skintific-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the scraper with the Skintific inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WHICH: ${{ (github.event.schedule == '17 5 * * 1' && 'hashtag') || (github.event.schedule == '41 4 * * *' && 'ads') || inputs.which }}
+          KEYWORD: skintific
+          OFFICIAL: skintific
+          HASHTAGS: skintificmy skintificmalaysia skintificreview skintificpdrn skintificsunscreen skintific
+          SINCE: '2026-01-01'
+        run: |
+          set -e
+          if [ "$WHICH" = "hashtag" ]; then
+            gh workflow run scraper.yml --repo "$REPO" --ref main \
+              -f hashtag="$HASHTAGS" -f malaysia=strict -f exclude_owner="$OFFICIAL" -f focus="$KEYWORD" -f since="$SINCE" -f max_open=30
+            echo "::notice::started the weekly Skintific hashtag review ($HASHTAGS)"
+          else
+            gh workflow run scraper.yml --repo "$REPO" --ref main \
+              -f ad_keyword="$KEYWORD" -f exclude_owner="$OFFICIAL" -f max_open=60
+            echo "::notice::started the daily Skintific advertisement search (Meta Ad Library, Malaysia)"
+          fi

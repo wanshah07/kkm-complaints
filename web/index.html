@@ -1374,8 +1374,10 @@ const LANES = [
       dst: [['Complaints tab', 'filed as New, like a sweep post']] },
     { src: [['account-check.yml', 'every handle in the Targets tab']], run: ['Account check', 'GitHub cron · daily slice · profile only'], kind: 'cron', a1: 'status',
       dst: [['TargetStatus tab', 'the badges in the Targets panel']] },
-    { src: [['platform-status.yml', 'one profile per platform']], run: ['Platform status', 'GitHub cron · every 6 h'], kind: 'cron', a1: 'status.json',
-      dst: [['Status strip', 'under the header of this page']] }
+    { src: [['platform-status.yml', 'one profile per platform']], run: ['Platform status', 'GitHub cron · every 3 h on paper · or the Check now button'], kind: 'cron', a1: 'status.json',
+      dst: [['Status strip', 'under the header of this page']] },
+    { src: [['skintific-watch.yml', 'Meta Ad Library (Malaysia) · Instagram hashtags via Apify']], run: ['Skintific watch', 'GitHub cron · adverts daily 12:41 MYT · hashtags Mon 13:17 MYT'], kind: 'cron', a1: 'starts scraper.yml',
+      dst: [['Complaints tab', 'adverts and posts about Skintific that are not from its own pages']] }
   ] },
   { lane: 'Dashboard', c: '--lane-dash', rows: [
     { src: [['web/index.html', 'this page']], run: ['pages.yml', 'on push to main'], kind: 'push', a1: 'deploy', dst: [['aduan.kkmhalalconsultant.com', 'GitHub Pages']], a2: 'publish' },
@@ -2724,6 +2726,7 @@ loadPlatStatus(); setInterval(loadPlatStatus, 600000);
 // and then watches for the new check to land. Where the backend cannot start one (no token saved yet, an older Code.gs,
 // not connected) it says so in words, offers the token box, and links to the workflow's own Run button on GitHub.
 const PLAT_RUN_URL = 'https://github.com/wanshah07/kkm-complaints/actions/workflows/platform-status.yml';
+const PLAT_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new?name=KKM+dashboard+Check+now&description=Starts+the+Platform+status+check+from+the+KKM+dashboard&target_name=wanshah07&expires_in=365&actions=write';
 const PLAT_POLL_MS = 30000, PLAT_POLL_MAX = 24;                      // 30 s x 24 = 12 minutes
 let platPolling = null;
 function platSay(text, opts = {}) {
@@ -2742,7 +2745,8 @@ function platSay(text, opts = {}) {
       try { const d = await api('status_token_set', { token: v }, 30000); inp.value = ''; toast(d.message || 'Token saved'); platCheckNow(); }
       catch (e) { save.disabled = false; save.textContent = 'Save token'; toast(/Unknown action/.test(e.message) ? 'The backend needs the new Code.gs (a new version) first.' : e.message, 6000); }
     });
-    const how = document.createElement('a'); how.href = 'https://github.com/settings/personal-access-tokens/new'; how.target = '_blank'; how.rel = 'noopener';
+    // GitHub fills the form from the address: name, expiry, owner and the one permission. The repository still has to be picked by hand.
+    const how = document.createElement('a'); how.href = PLAT_TOKEN_URL; how.target = '_blank'; how.rel = 'noopener';
     how.className = 'underline text-blue-700'; how.textContent = 'Create one \u2197';
     how.title = 'Fine-grained token, this repository only, permission "Actions: Read and write"';
     box.append(inp, save, how); el.append(box);

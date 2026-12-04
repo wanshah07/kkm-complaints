@@ -239,5 +239,62 @@ class Wiring(unittest.TestCase):
         self.assertIn("owner_types.get(str(k).lower())", src)                 # a Targets doctor under a hashtag is judged as one
 
 
+class Schedule(unittest.TestCase):
+    """Wan, 4 Dec 2026: 'weekly hashtag, daily ads, target partnership ads'."""
+    watch = (ROOT / ".github" / "workflows" / "skintific-watch.yml").read_text(encoding="utf-8")
+    scraper = (ROOT / ".github" / "workflows" / "scraper.yml").read_text(encoding="utf-8")
+
+    def test_one_daily_and_one_weekly_schedule_and_each_maps_to_its_run(self):
+        crons = re.findall(r"- cron: '([^']+)'", self.watch)
+        self.assertEqual(crons, ["41 4 * * *", "17 5 * * 1"])                 # every day; Mondays only
+        which = re.search(r"WHICH: (.*)", self.watch).group(1)
+        self.assertIn("github.event.schedule == '17 5 * * 1' && 'hashtag'", which)
+        self.assertIn("github.event.schedule == '41 4 * * *' && 'ads'", which)
+
+    def test_it_starts_the_scraper_and_reads_nothing_itself(self):
+        self.assertEqual(self.watch.count("gh workflow run scraper.yml"), 2)
+        self.assertIn('-f ad_keyword="$KEYWORD" -f exclude_owner="$OFFICIAL"', self.watch)
+        self.assertIn('-f hashtag="$HASHTAGS" -f malaysia=strict -f exclude_owner="$OFFICIAL" -f focus="$KEYWORD"', self.watch)
+        self.assertIn("actions: write", self.watch)
+        self.assertNotIn("secrets.", self.watch)                              # no secret is needed to start a run
+        self.assertNotIn("playwright", self.watch)
+
+    def test_a_no_login_run_has_its_own_queue(self):
+        group = re.search(r"^concurrency:\n  group: (.*)$", self.scraper, re.M).group(1)
+        self.assertIn("(inputs.ad_keyword || inputs.hashtag) && 'kkm-no-login'", group)
+        self.assertTrue(group.rstrip(" }").endswith("'kkm-complaint-scraper'"))   # the sweep keeps its own group
+
+    def test_the_status_check_does_not_wait_for_a_no_login_run(self):
+        st = (ROOT / ".github" / "workflows" / "platform-status.yml").read_text(encoding="utf-8")
+        self.assertIn('contains("(no login)") | not', st)
+
+
+class CostFloor(unittest.TestCase):
+    def test_a_run_that_reports_no_cost_still_counts_against_the_budget(self):
+        http = FakeApify([item("AAAAAAAAAAA", "a"), item("BBBBBBBBBBB", "b"), item("CCCCCCCCCCC", "c")], usd=0.0)
+        f = feed(http, [])
+        self.assertEqual(len(f.hashtag_posts("one", 30)), 3)
+        self.assertAlmostEqual(f.spent_usd, 0.009)                            # 3 posts at the measured US$0.003
+        g = feed(FakeApify([item(c * 11, "a") for c in "ABCDEFGHIJ"], usd=0.0), [], max_usd=0.02)
+        self.assertIsNotNone(g.hashtag_posts("one", 30))                      # 10 posts: about US$0.03, over the 0.02 budget
+        self.assertIsNone(g.hashtag_posts("two", 30))
+        self.assertIn("budget", g.why_not("#two"))
+
+    def test_a_reported_cost_above_the_floor_is_kept(self):
+        f = feed(FakeApify([item("AAAAAAAAAAA", "a")], usd=0.078), [])
+        f.hashtag_posts("one", 30)
+        self.assertAlmostEqual(f.spent_usd, 0.078)
+
+
+class TokenLink(unittest.TestCase):
+    def test_the_dashboard_links_to_a_prefilled_token_form(self):
+        page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        url = re.search(r"const PLAT_TOKEN_URL = '([^']+)'", page).group(1)
+        self.assertTrue(url.startswith("https://github.com/settings/personal-access-tokens/new?"))
+        self.assertIn("actions=write", url)                                   # the one permission the button needs
+        self.assertNotIn("contents=", url)                                    # and nothing else
+        self.assertIn("how.href = PLAT_TOKEN_URL", page)
+
+
 if __name__ == "__main__":
     unittest.main()
