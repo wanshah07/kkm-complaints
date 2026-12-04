@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-04T04:33:11Z",
+ "checked_at": "2026-12-04T05:07:59Z",
  "platforms": [
   {
    "key": "instagram",
@@ -7,7 +7,8 @@
    "state": "live",
    "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
    "links": 6,
-   "at": "2026-12-04T04:33:25Z"
+   "at": "2026-12-04T04:33:25Z",
+   "carried": true
   },
   {
    "key": "facebook",
@@ -15,7 +16,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 4 advertisement(s) listed for the test page.",
    "links": 4,
-   "at": "2026-12-04T04:33:48Z"
+   "at": "2026-12-04T05:08:34Z"
   },
   {
    "key": "threads",
@@ -23,7 +24,8 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2026-12-04T04:35:08Z"
+   "at": "2026-12-04T04:35:08Z",
+   "carried": true
   },
   {
    "key": "tiktok",
@@ -38,27 +40,29 @@
    "label": "TikTok accounts",
    "links": null,
    "state": "live",
-   "at": "2026-12-03T03:29:07Z",
-   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-03 11:29 MYT). Only an account's ten newest are visible at a time."
+   "at": "2026-12-04T05:06:38Z",
+   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-04 13:06 MYT). Only an account's ten newest are visible at a time."
   },
   {
    "key": "apify",
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-12-04T04:35:09Z",
-   "detail": "Apify is the main Instagram reader, no login of ours needed (0.17 of 10.00 USD used this month). Playwright is only the fallback."
+   "at": "2026-12-04T05:08:38Z",
+   "detail": "Apify is the main Instagram reader, no login of ours needed (0.31 of 10.00 USD used this month). Playwright is only the fallback."
   }
  ],
- "notes": [],
+ "notes": [
+  "Instagram and Threads were not probed: a sweep or an account check was using the login."
+ ],
  "session_days_left": {
-  "instagram": 357.1,
+  "instagram": 357.0,
   "facebook": null,
-  "threads": 357.1
+  "threads": 357.0
  },
  "last_sweep": {
   "conclusion": "success",
-  "at": "2026-12-03T22:34:05Z",
+  "at": "2026-12-04T05:02:43Z",
   "title": "KKM complaint scraper"
  },
  "overall": "live"
