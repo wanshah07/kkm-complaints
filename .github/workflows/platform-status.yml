@@ -50,7 +50,8 @@ jobs:
           N=0
           for wf in scraper.yml account-check.yml; do
             for st in in_progress queued; do
-              C=$(gh api "repos/${{ github.repository }}/actions/workflows/$wf/runs?status=$st&per_page=1" --jq '.total_count' 2>/dev/null || echo 0)
+              # a run titled "(no login)" (an Ad Library keyword run, a hashtag run through Apify) does not use the login
+              C=$(gh api "repos/${{ github.repository }}/actions/workflows/$wf/runs?status=$st&per_page=20" --jq '[.workflow_runs[] | select((.display_title // "") | contains("(no login)") | not)] | length' 2>/dev/null || echo 0)
               N=$((N + ${C:-0}))
             done
           done

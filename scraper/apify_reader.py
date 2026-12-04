@@ -20,6 +20,11 @@ Hashtags (4 Dec 2026): the hashtag review (ig_hashtag.py) needed the saved Insta
 ended that login. Apify's hashtag scraper lists the posts under a hashtag with no login of ours (probe run 47268034638: 8 posts under
 #skintificmy in 16 seconds, owner, caption and date on every one). ApifyFeed.hashtag_posts() asks it; the same budget, plan guard and
 "not served means use the old route" rule apply. Env: APIFY_IG_HASHTAG_ACTOR.
+
+The cost a run reports can be 0 when it ends (4 Dec 2026). The hashtag actor is billed per result and Apify posts that charge
+after the run: five of six runs read "0.0000 USD" in the log while the month's usage rose from US$0.17 to US$0.70 for about
+200 posts. A budget that trusts that zero never stops anything. So each run counts for at least its results times
+APIFY_EST_USD_PER_POST (default 0.003, the measured price): the per-run budget (APIFY_MAX_USD_PER_RUN) holds either way.
 """
 from __future__ import annotations
 
@@ -98,6 +103,7 @@ class ApifyFeed:
         self.newer_than_days = max(1, int(newer_than_days))
         self.batch = max(1, int(batch))
         self.max_usd = float(max_usd)
+        self.est_usd_per_post = max(0.0, _num("APIFY_EST_USD_PER_POST", 0.003))
         self.run_timeout_s = int(run_timeout_s)
         self.http = session or requests.Session()
         self.sleep, self.clock = sleep, clock
@@ -221,6 +227,11 @@ class ApifyFeed:
         st, items = self._call("GET", f"datasets/{ds}/items?clean=true&limit=5000", timeout=120)
         if st != 200 or not isinstance(items, list):
             return None, f"could not read the Apify results (HTTP {st})", cost
+        # A charge that Apify has not posted yet reads as 0: count at least the measured price of what came back.
+        floor = self.est_usd_per_post * sum(1 for it in items if isinstance(it, dict) and it.get("shortCode"))
+        if cost < floor:
+            self.spent_usd += floor - cost
+            cost = floor
         return items, "", cost
 
     def hashtag_posts(self, tag: str, limit: int) -> Optional[List[ApifyPost]]:
@@ -246,7 +257,7 @@ class ApifyFeed:
                 seen.add(p.code)
                 posts.append(p)
         self.failures = 0
-        log.info("Apify: %d post(s) under %s, run cost %.4f USD, %.4f USD spent so far this sweep", len(posts), key, cost, self.spent_usd)
+        log.info("Apify: %d post(s) under %s, run cost about %.4f USD, about %.4f USD spent so far this sweep", len(posts), key, cost, self.spent_usd)
         return posts
 
     def _fail(self, handles: List[str], why: str) -> None:

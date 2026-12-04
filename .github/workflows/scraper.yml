@@ -126,8 +126,14 @@ on:
 # One run at a time, scheduled or manual, so two runs can never write the Google Sheet together.
 # Never cancel a run in progress: it files each target as it finishes. (GitHub keeps one waiting
 # run per group; a newer one waiting replaces an older one waiting, never the one running.)
+#
+# A no-login run (ad_keyword or hashtag) has a group of its own (4 Dec 2026). It shares no login with the sweep, so it has
+# nothing to wait for, and in the sweep's group it would take the one waiting place: a daily keyword run arriving while a
+# sweep runs would cancel the account check waiting behind it. The sheet is safe either way: every write goes through the
+# Apps Script, which takes a lock and refuses a post address it already holds (the TikTok workflows have always written
+# beside a sweep the same way).
 concurrency:
-  group: kkm-complaint-scraper
+  group: ${{ (inputs.ad_keyword || inputs.hashtag) && 'kkm-no-login' || 'kkm-complaint-scraper' }}
   cancel-in-progress: false
 
 permissions:
