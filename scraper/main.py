@@ -491,8 +491,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                        and str(b.get("type") or "").strip().lower() not in ("", "brand", "own", "company")}
         brands = []
     if ad_mode:
-        ad_page_rows = {str(h).lower(): {"name": b.get("name", ""), "type": str(b.get("type") or "")} for b in brands
-                        for plat, h in (b.get("handles") or {}).items() if plat == "Facebook" and h}
+        # every handle of every row: a partnership advertisement names the creator by their Instagram handle
+        ad_page_rows = {str(h).strip().lstrip("@").lower(): {"name": b.get("name", ""), "type": str(b.get("type") or "")}
+                        for b in brands for plat, h in (b.get("handles") or {}).items() if h}
         brands = []
     if tt_mode:
         tt_links, tt_bad = parse_links(os.environ.get("TIKTOK_LINKS", ""))
@@ -624,7 +625,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         cap = run_cfg.get("max_new_posts_per_visit") or int(run_cfg.get("max_ads_per_page", 60) or 60)
         scraper = AdKeyword(cfg, os.path.join(run_dir, "screenshots"), words,
                             exclude_words=[w.lower() for w in (args.exclude_owner or [])], max_ads=cap,
-                            page_rows=ad_page_rows)
+                            page_rows=ad_page_rows, malaysia=args.malaysia or "loose")
         scraper.known_urls = known
         planned = scraper.plan(brands)
         report["ad_keywords"] = words

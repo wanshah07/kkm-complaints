@@ -128,6 +128,58 @@ class AdKeywordPure(unittest.TestCase):
         self.assertEqual(a._who({"advertiser": "Kedai Cantik", "pages": ["kedaicantik"]}), ("Kedai Cantik", ak.ADVERTISER_TYPE))
         self.assertEqual(a.plan(), [("ads:skintific", "Facebook", "skintific")])
 
+    # the advertiser lines the first dry run really read (run 47269126929, 4 Dec 2026)
+    def reader(self, **kw):
+        return ak.AdKeyword(CFG, tempfile.mkdtemp(), ["skintific"], exclude_words=["skintific"], **kw)
+
+    def card(self, advertiser, body="New serum, shop now"):
+        return {"advertiser": advertiser, "pages": [], "body": body}
+
+    def test_the_official_pages_are_dropped(self):
+        a = self.reader()
+        for name in ("SKINTIFICMalay", "Skintific -Malaysia", "Skintific MY with Skintific -Malaysia"):
+            self.assertEqual(a.screen(self.card(name))[0], "official", name)
+
+    def test_a_creators_partnership_advertisement_is_kept_and_named_after_the_creator(self):
+        a = self.reader()
+        for name, creator in (("luqman_kim with Skintific -Malaysia", "luqman_kim"), ("hanissyazrinaa with SKINTIFICMalay", "hanissyazrinaa"),
+                              ("JEBAT_NURFAKHRRULLAH with Skintific-MY-Store", "JEBAT_NURFAKHRRULLAH"), ("junielism with SKINTIFICmy", "junielism")):
+            self.assertEqual(a.screen(self.card(name))[0], "keep", name)
+            self.assertEqual(a._who(self.card(name)), (creator, ak.PARTNER_TYPE))
+
+    def test_another_countrys_partnership_is_not_malaysian(self):
+        a = self.reader()
+        for name in ("star with Skintific TWN", "e.shao_417 with Skintific TWN", "someone with Skintific ID", "x with Skintific Indonesia"):
+            self.assertEqual(a.screen(self.card(name))[0], "not_my", name)
+        self.assertTrue(ak.page_is_foreign("Skintific TWN"))
+        self.assertFalse(ak.page_is_foreign("Skintific -Malaysia"))
+        self.assertFalse(ak.page_is_foreign("Skintific-MY-Store"))
+        self.assertFalse(ak.page_is_foreign("SKINTIFICmy"))
+
+    def test_a_doctor_in_targets_is_judged_as_a_doctor_and_always_kept(self):
+        a = self.reader(page_rows={"Dr_Luqman": {"name": "Dr Luqman", "type": "Doctor"}})
+        c = self.card("dr_luqman with Skintific TWN", body="gratis ongkir ke seluruh Indonesia, serum bagus banget Rp 99.000")
+        self.assertEqual(a.screen(c)[0], "keep")
+        self.assertEqual(a._who(c), ("Dr Luqman", "Doctor"))
+
+    def test_retailers_and_chinese_language_pages_are_kept(self):
+        a = self.reader()
+        for name in ("Watsons", "BIG PHARMACY", "Guardian Health & Beauty", "省钱kaki", "MyDeals"):
+            self.assertEqual(a.screen(self.card(name))[0], "keep", name)
+            self.assertEqual(a._who(self.card(name)), (name, ak.ADVERTISER_TYPE))
+
+    def test_words_that_show_another_country_drop_the_card(self):
+        a = self.reader()
+        self.assertEqual(a.screen(self.card("Toko Cantik", "gratis ongkir ke seluruh Indonesia, serum bagus banget Rp 99.000"))[0], "not_my")
+        self.assertEqual(a.screen(self.card("Kedai Cantik", "no country words at all"))[0], "keep")       # the Library said Malaysia
+        self.assertEqual(self.reader(malaysia="strict").screen(self.card("Kedai Cantik", "no country words at all"))[0], "not_my")
+
+    def test_a_name_that_only_contains_with_is_not_a_partnership(self):
+        a = self.reader()
+        c = self.card("Beauty with Love")
+        self.assertEqual(a._who(c), ("Beauty with Love", ak.ADVERTISER_TYPE))
+        self.assertEqual(ak.split_partner("Watsons"), ("Watsons", ""))
+
     def test_the_search_is_limited_to_the_country(self):
         self.assertIn("country=MY", sc.AD_LIBRARY_SEARCH.format(country="MY", q="skintific"))
         self.assertIn("search_type=keyword_unordered", sc.AD_LIBRARY_SEARCH)
