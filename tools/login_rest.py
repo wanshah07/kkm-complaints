@@ -61,7 +61,22 @@ def used_intervals(runs, now, since=None):
         if since and e <= since:
             continue
         out.append((max(s, now - timedelta(hours=24), since or s), e))
-    return sorted(out)
+    return merge(out)
+
+
+def merge(intervals):
+    """Overlapping intervals joined into one. The workflows counted here share one concurrency group, so two of them never
+    use the login at the same moment: where their times overlap, the later run was WAITING for the earlier one. GitHub's
+    run_started_at is when a run was created, not when its job began, so a nightly account check created two minutes after
+    the sweep carried the sweep's whole two hours as its own (3 Dec 2026: 124 min + 163 min = 287 min 'used' out of a
+    budget of 200, when the login had really been in use for 165). Counting the union counts each minute once."""
+    out = []
+    for s, e in sorted(intervals):
+        if out and s <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], e))
+        else:
+            out.append((s, e))
+    return out
 
 
 def login_recorded_at(*states_b64, now=None):

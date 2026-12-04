@@ -88,5 +88,37 @@ class RecordedAt(unittest.TestCase):
         self.assertIsNone(lr.login_recorded_at("", "junk", now=NOW))
 
 
+class QueueWaitIsNotUse(unittest.TestCase):
+    # 3 Dec 2026, as GitHub reported it: the sweep 20:30-22:34, the account check created 20:32 and finished 23:15 after waiting
+    # behind the sweep. Asked at 15:30 the next day (the Friday weekly run), the old sum said 287 min and skipped the run.
+    def at(self, hhmm, day=3):
+        h, m = hhmm.split(":")
+        return datetime(2026, 12, day, int(h), int(m), 0, tzinfo=timezone.utc)
+
+    def run_(self, a, b):
+        f = "%Y-%m-%dT%H:%M:%SZ"
+        return {"status": "completed", "run_started_at": self.at(a).strftime(f), "updated_at": self.at(b).strftime(f)}
+
+    def test_a_run_that_waited_behind_another_is_counted_once(self):
+        now = self.at("15:30", day=4)
+        iv = lr.used_intervals([self.run_("20:30", "22:34"), self.run_("20:32", "23:15")], now)
+        self.assertEqual(iv, [(self.at("20:30"), self.at("23:15"))])
+        r = lr.decide(iv, now)
+        self.assertTrue(r["ok"], r["reason"])                                # 165 min really used, budget 200
+        self.assertIn("165 of 200", r["reason"])
+
+    def test_runs_that_do_not_overlap_still_add_up(self):
+        now = self.at("15:30", day=4)
+        iv = lr.used_intervals([self.run_("16:00", "17:50"), self.run_("20:30", "22:34")], now)
+        self.assertEqual(len(iv), 2)
+        self.assertFalse(lr.decide(iv, now)["ok"])                           # 110 + 124 = 234 min
+
+    def test_merge(self):
+        t = self.at
+        self.assertEqual(lr.merge([(t("10:00"), t("11:00")), (t("10:30"), t("10:45")), (t("11:00"), t("12:00")), (t("13:00"), t("13:30"))]),
+                         [(t("10:00"), t("12:00")), (t("13:00"), t("13:30"))])
+        self.assertEqual(lr.merge([]), [])
+
+
 if __name__ == "__main__":
     unittest.main()
