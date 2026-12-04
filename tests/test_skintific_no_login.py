@@ -240,16 +240,16 @@ class Wiring(unittest.TestCase):
 
 
 class Schedule(unittest.TestCase):
-    """Wan, 4 Dec 2026: 'weekly hashtag, daily ads, target partnership ads'."""
+    """Wan, 4 Dec 2026: 'weekly hashtag, daily ads, target partnership ads', then 'skintific ads run weekly to save apify'."""
     watch = (ROOT / ".github" / "workflows" / "skintific-watch.yml").read_text(encoding="utf-8")
     scraper = (ROOT / ".github" / "workflows" / "scraper.yml").read_text(encoding="utf-8")
 
-    def test_one_daily_and_one_weekly_schedule_and_each_maps_to_its_run(self):
+    def test_two_weekly_schedules_and_each_maps_to_its_run(self):
         crons = re.findall(r"- cron: '([^']+)'", self.watch)
-        self.assertEqual(crons, ["41 4 * * *", "17 5 * * 1"])                 # every day; Mondays only
+        self.assertEqual(crons, ["41 4 * * 1", "17 5 * * 1"])                 # Mondays only, both
         which = re.search(r"WHICH: (.*)", self.watch).group(1)
         self.assertIn("github.event.schedule == '17 5 * * 1' && 'hashtag'", which)
-        self.assertIn("github.event.schedule == '41 4 * * *' && 'ads'", which)
+        self.assertIn("github.event.schedule == '41 4 * * 1' && 'ads'", which)
 
     def test_it_starts_the_scraper_and_reads_nothing_itself(self):
         self.assertEqual(self.watch.count("gh workflow run scraper.yml"), 2)
