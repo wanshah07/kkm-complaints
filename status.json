@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-04T05:07:59Z",
+ "checked_at": "2026-12-04T05:56:07Z",
  "platforms": [
   {
    "key": "instagram",
@@ -16,7 +16,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 4 advertisement(s) listed for the test page.",
    "links": 4,
-   "at": "2026-12-04T05:08:34Z"
+   "at": "2026-12-04T05:56:40Z"
   },
   {
    "key": "threads",
@@ -48,8 +48,8 @@
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-12-04T05:08:38Z",
-   "detail": "Apify is the main Instagram reader, no login of ours needed (0.31 of 10.00 USD used this month). Playwright is only the fallback."
+   "at": "2026-12-04T05:56:44Z",
+   "detail": "Apify is the main Instagram reader, no login of ours needed (0.70 of 10.00 USD used this month). Playwright is only the fallback."
   }
  ],
  "notes": [
@@ -62,8 +62,8 @@
  },
  "last_sweep": {
   "conclusion": "success",
-  "at": "2026-12-04T05:02:43Z",
-  "title": "KKM complaint scraper"
+  "at": "2026-12-04T05:23:36Z",
+  "title": "KKM ads keyword - skintific (no login)"
  },
  "overall": "live"
 }
