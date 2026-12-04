@@ -19,3 +19,13 @@ for k in dups:
     for r in rows:
         if str(r.get("ID")) == k:
             print("DUP", k, r.get("_row"), r.get("Brand"), r.get("Platform"), r.get("Post URL"), r.get("Status"), flush=True)
+
+# Does the deployed Code.gs know the "Check now" action (4 Dec 2026)? Asked with the scraper's token, which that action
+# refuses by design, so nothing is started: an OLD backend answers "Unknown action", the NEW one answers "Unauthorised".
+import requests
+try:
+    r = requests.post(c.url, json={"action": "status_refresh", "token": c.token}, timeout=60)
+    err = str((r.json() or {}).get("error", ""))
+    print("STATUS_REFRESH_ACTION", "deployed" if err == "Unauthorised" else ("NOT deployed (old Code.gs)" if "Unknown action" in err else "unclear: " + err[:80]), flush=True)
+except Exception as e:  # noqa: BLE001 - a check must not fail the job over a blip
+    print("STATUS_REFRESH_ACTION", "could not ask (%s)" % type(e).__name__, flush=True)
