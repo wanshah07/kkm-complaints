@@ -217,7 +217,8 @@ class InstagramHashtag(Scraper):
                 ctx = None                  # the signed-in context: made only when a tag has to be read the old way
                 feed = ApifyFeed.from_env([], allow_empty=True)
                 if feed and not feed.disabled:
-                    log.info("hashtags are read through Apify first, with no login of ours; the saved login is the fallback")
+                    log.info("hashtags are read through Apify, with no login of ours%s",
+                             "; the saved login is the fallback (IG_HASHTAG_LOGIN)" if login_fallback() else "")
                 seen_codes = set()
                 for tag in self.tags:
                     if should_stop and should_stop():
