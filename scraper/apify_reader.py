@@ -15,6 +15,11 @@ reaches them (a sweep cut short by its time budget never paid for accounts it di
 APIFY_POSTS_PER_PROFILE posts newer than APIFY_NEWER_THAN_DAYS, and the sweep stops asking once it has spent APIFY_MAX_USD_PER_RUN or the
 month's plan is 90% used. Env: APIFY_TOKEN, APIFY_MODE (auto | off), APIFY_IG_ACTOR, APIFY_POSTS_PER_PROFILE (6), APIFY_NEWER_THAN_DAYS (3),
 APIFY_BATCH (20), APIFY_MAX_USD_PER_RUN (0.6), APIFY_RUN_TIMEOUT_S (600).
+
+Hashtags (4 Dec 2026): the hashtag review (ig_hashtag.py) needed the saved Instagram login to open a hashtag's result page, and Instagram
+ended that login. Apify's hashtag scraper lists the posts under a hashtag with no login of ours (probe run 47268034638: 8 posts under
+#skintificmy in 16 seconds, owner, caption and date on every one). ApifyFeed.hashtag_posts() asks it; the same budget, plan guard and
+"not served means use the old route" rule apply. Env: APIFY_IG_HASHTAG_ACTOR.
 """
 from __future__ import annotations
 
@@ -32,6 +37,7 @@ log = logging.getLogger("kkm.apify")
 
 API = "https://api.apify.com/v2/"
 DEFAULT_IG_ACTOR = "apify/instagram-scraper"
+DEFAULT_IG_HASHTAG_ACTOR = "apify/instagram-hashtag-scraper"
 TERMINAL = ("SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT")
 _IG_HANDLE = re.compile(r"instagram\.com/([A-Za-z0-9_.]+)/?")
 
@@ -104,10 +110,11 @@ class ApifyFeed:
 
     # -- construction from the environment ------------------------------------------------------------------------
     @classmethod
-    def from_env(cls, plan: List[str], **kw) -> Optional["ApifyFeed"]:
+    def from_env(cls, plan: List[str], allow_empty: bool = False, **kw) -> Optional["ApifyFeed"]:
+        """allow_empty: a feed with no account plan, for the hashtag review (it asks by hashtag, not by account)."""
         tok = (os.getenv("APIFY_TOKEN") or "").strip()
         mode = (os.getenv("APIFY_MODE") or "auto").strip().lower()
-        if mode == "off" or not tok or not plan:
+        if mode == "off" or not tok or (not plan and not allow_empty):
             if not tok and mode != "off":
                 log.info("Apify: no APIFY_TOKEN, so Instagram is read the old way (saved login, then public embed)")
             return None
@@ -175,25 +182,9 @@ class ApifyFeed:
         body = {"directUrls": [f"https://www.instagram.com/{h}/" for h in handles], "resultsType": "posts",
                 "resultsLimit": self.per_profile, "onlyPostsNewerThan": since, "addParentData": False}
         log.info("Apify: reading %d Instagram account(s) (%s ...), up to %d posts each since %s", len(handles), handles[0], self.per_profile, since)
-        st, run = self._call("POST", f"acts/{self.actor}/runs?memory=2048&timeout={self.run_timeout_s}", body)
-        if st not in (200, 201) or not isinstance(run, dict) or not (run.get("data") or {}).get("id"):
-            return self._fail(handles, f"could not start the Apify run (HTTP {st})")
-        rid, ds = run["data"]["id"], run["data"].get("defaultDatasetId")
-        self.runs += 1
-        deadline = self.clock() + self.run_timeout_s + 60
-        data: dict = {}
-        while self.clock() < deadline:
-            self.sleep(5)
-            st, r = self._call("GET", f"actor-runs/{rid}")
-            data = (r.get("data") if isinstance(r, dict) else None) or {}
-            if data.get("status") in TERMINAL:
-                break
-        self.spent_usd += float(data.get("usageTotalUsd") or 0)
-        if data.get("status") != "SUCCEEDED":
-            return self._fail(handles, f"the Apify run ended {data.get('status') or 'without finishing'}")
-        st, items = self._call("GET", f"datasets/{ds}/items?clean=true&limit=5000", timeout=120)
-        if st != 200 or not isinstance(items, list):
-            return self._fail(handles, f"could not read the Apify results (HTTP {st})")
+        items, why, cost = self._actor_items(self.actor, body)
+        if items is None:
+            return self._fail(handles, why)
         by: Dict[str, List[ApifyPost]] = {h: [] for h in handles}
         seen: set = set()
         for it in items:
@@ -206,10 +197,60 @@ class ApifyFeed:
         for h, posts in by.items():
             self.results[h] = posts
         log.info("Apify: %d post(s) for %d account(s), run cost %.4f USD, %.4f USD spent so far this sweep",
-                 sum(len(v) for v in by.values()), len(handles), float(data.get("usageTotalUsd") or 0), self.spent_usd)
+                 sum(len(v) for v in by.values()), len(handles), cost, self.spent_usd)
+
+    def _actor_items(self, actor: str, body: dict) -> Tuple[Optional[list], str, float]:
+        """Run one actor to its end and read its results: (items, "", cost), or (None, why, cost) when it did not answer."""
+        st, run = self._call("POST", f"acts/{actor}/runs?memory=2048&timeout={self.run_timeout_s}", body)
+        if st not in (200, 201) or not isinstance(run, dict) or not (run.get("data") or {}).get("id"):
+            return None, f"could not start the Apify run (HTTP {st})", 0.0
+        rid, ds = run["data"]["id"], run["data"].get("defaultDatasetId")
+        self.runs += 1
+        deadline = self.clock() + self.run_timeout_s + 60
+        data: dict = {}
+        while self.clock() < deadline:
+            self.sleep(5)
+            st, r = self._call("GET", f"actor-runs/{rid}")
+            data = (r.get("data") if isinstance(r, dict) else None) or {}
+            if data.get("status") in TERMINAL:
+                break
+        cost = float(data.get("usageTotalUsd") or 0)
+        self.spent_usd += cost
+        if data.get("status") != "SUCCEEDED":
+            return None, f"the Apify run ended {data.get('status') or 'without finishing'}", cost
+        st, items = self._call("GET", f"datasets/{ds}/items?clean=true&limit=5000", timeout=120)
+        if st != 200 or not isinstance(items, list):
+            return None, f"could not read the Apify results (HTTP {st})", cost
+        return items, "", cost
+
+    def hashtag_posts(self, tag: str, limit: int) -> Optional[List[ApifyPost]]:
+        """The posts Instagram lists under one hashtag, from anybody, in the order Apify returns them; None when Apify did not serve
+        the hashtag (the caller then reads it the old way, with the saved login), and why_not('#tag') says why."""
+        key = "#" + (tag or "").strip().lstrip("#").lower()
+        if self.disabled:
+            return None
+        if self.spent_usd >= self.max_usd:
+            self.failed[key] = f"this run's Apify budget ({self.max_usd:.2f} USD) is spent"
+            return None
+        actor = (os.getenv("APIFY_IG_HASHTAG_ACTOR") or DEFAULT_IG_HASHTAG_ACTOR).strip().replace("/", "~")
+        log.info("Apify: reading the posts under %s (up to %d)", key, int(limit))
+        items, why, cost = self._actor_items(actor, {"hashtags": [key[1:]], "resultsLimit": max(1, int(limit))})
+        if items is None:
+            self._fail([key], why)
+            return None
+        posts: List[ApifyPost] = []
+        seen: set = set()
+        for it in items:
+            p = normalise_item(it)
+            if p and p.code not in seen:
+                seen.add(p.code)
+                posts.append(p)
+        self.failures = 0
+        log.info("Apify: %d post(s) under %s, run cost %.4f USD, %.4f USD spent so far this sweep", len(posts), key, cost, self.spent_usd)
+        return posts
 
     def _fail(self, handles: List[str], why: str) -> None:
-        log.warning("Apify did not serve %d account(s): %s. They are read the old way.", len(handles), why)
+        log.warning("Apify did not serve %s: %s. Read the old way.", ", ".join(handles[:3]) + (" ..." if len(handles) > 3 else ""), why)
         for h in handles:
             self.failed[h] = why
         self.failures += 1
