@@ -447,6 +447,15 @@ def _review_openai(inp: ReviewInput, alt: bool = False) -> dict:
     return model_fallback.run(provider, models, lambda m: _openai_call(client, inp, alt, base_url, m))
 
 
+def _reply_usable(resp) -> bool:
+    """True when the reply is an object carrying a verdict the sheet can use."""
+    try:
+        data = _parse_reply(resp.choices[0].message.content or "")
+        return isinstance(data, dict) and str(data.get("verdict") or "").strip().title() in VERDICTS
+    except Exception:  # noqa: BLE001 - empty, prose, not JSON: all the same answer, "not usable"
+        return False
+
+
 def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str) -> dict:
     where = f" via {base_url}" if base_url else ""
 
@@ -465,6 +474,13 @@ def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str)
     ]
     resp = None
     last_err = None
+    # 6 Dec 2026, KiosAPI + deepseek-v4.1-flash: the gateway ACCEPTS response_format=json_schema (HTTP 200) and then
+    # answers with an empty body, so the "fall back when the request is rejected" rule below never fired, the
+    # reminder retry re-sent the same json_schema request, and the verdict stayed empty - rules-only verdicts that
+    # read like reviewed ones. A reply that carries no usable verdict now counts as that request shape not working,
+    # and the next shape is tried before anyone is asked again. `first_unusable` keeps the first such reply, so a
+    # model that gives nothing usable in ANY shape still reaches the one-reminder path below exactly as before.
+    first_unusable = None
     for with_image in ([True, False] if image_part else [False]):
         content = [text_part] + ([image_part] if with_image else [])
         for mode in json_modes:
@@ -474,18 +490,30 @@ def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str)
             if mode:
                 kwargs["response_format"] = mode
             try:
-                resp = client.chat.completions.create(**kwargs)
-                break
+                r = client.chat.completions.create(**kwargs)
             except Exception as e:
                 if model_fallback.is_off(e):
                     raise       # the model itself is off, not the request shape: let the chain move on
                 last_err = e
                 log.info("reviewer%s: %s rejected %s (%s)", where, model,
                          (mode or {}).get("type", "plain request"), str(e)[:160])
+                continue
+            if _reply_usable(r):
+                resp = r
+                break
+            log.info("reviewer%s: %s accepted %s but the reply carried no usable verdict; trying the next request shape",
+                     where, model, (mode or {}).get("type", "plain request"))
+            if first_unusable is None:
+                first_unusable = (r, kwargs)
         if resp is not None:
             if not with_image and image_part:
                 log.warning("reviewer%s: %s would not take the screenshot; judged on the caption alone, "
                             "so claims made on the artwork were not seen", where, model)
+            break
+        if first_unusable is not None:
+            # Answers came back, just not usable ones: that is not a refusal of the screenshot, so do not
+            # silently drop the image and judge on the caption alone.
+            resp, kwargs = first_unusable
             break
     if resp is None:
         raise RuntimeError(f"reviewer{where}: {model} rejected every request shape: {last_err}")
