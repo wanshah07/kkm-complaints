@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-09T05:55:47Z",
+ "checked_at": "2026-12-09T12:24:15Z",
  "platforms": [
   {
    "key": "instagram",
@@ -7,8 +7,7 @@
    "state": "live",
    "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
    "links": 6,
-   "at": "2026-12-09T00:11:39Z",
-   "carried": true
+   "at": "2026-12-09T12:24:27Z"
   },
   {
    "key": "facebook",
@@ -16,7 +15,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 0 advertisement(s) listed for the test page.",
    "links": 0,
-   "at": "2026-12-09T05:56:02Z"
+   "at": "2026-12-09T12:24:48Z"
   },
   {
    "key": "threads",
@@ -24,8 +23,7 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2026-12-09T00:13:25Z",
-   "carried": true
+   "at": "2026-12-09T12:26:09Z"
   },
   {
    "key": "tiktok",
@@ -40,29 +38,27 @@
    "label": "TikTok accounts",
    "links": null,
    "state": "live",
-   "at": "2026-12-09T00:10:13Z",
-   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-09 08:10 MYT). Only an account's ten newest are visible at a time."
+   "at": "2026-12-09T12:22:42Z",
+   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-09 20:22 MYT). Only an account's ten newest are visible at a time."
   },
   {
    "key": "apify",
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-12-09T05:56:09Z",
+   "at": "2026-12-09T12:26:09Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (2.11 of 10.00 USD used this month). Playwright is only the fallback."
   }
  ],
- "notes": [
-  "Instagram and Threads were not probed: a sweep or an account check was using the login."
- ],
+ "notes": [],
  "session_days_left": {
-  "instagram": 352.0,
+  "instagram": 351.7,
   "facebook": null,
-  "threads": 352.0
+  "threads": 351.7
  },
  "last_sweep": {
   "conclusion": "success",
-  "at": "2026-12-08T08:25:28Z",
+  "at": "2026-12-09T06:21:52Z",
   "title": "KKM complaint scraper"
  },
  "overall": "live"
