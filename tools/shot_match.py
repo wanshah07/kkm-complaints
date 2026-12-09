@@ -271,6 +271,14 @@ def vision(prompt, path):
 # ----------------------------------------------------------------------------------------------------------------
 # The run
 # ----------------------------------------------------------------------------------------------------------------
+def save_results(path, results):
+    """Write via a temp file so a run cancelled mid-write never leaves a half file behind."""
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(results, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
 def load_rows(client, pool_cap=20000):
     out, off = [], 0
     while off < pool_cap:
@@ -290,6 +298,8 @@ def main():
     ap.add_argument("--out", default="shot_match.json")
     ap.add_argument("--parquet", default="")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--max-minutes", type=float, default=0,
+                    help="stop starting new rows after this many minutes and write what is done (0 = no limit)")
     a = ap.parse_args()
 
     import random
@@ -321,7 +331,15 @@ def main():
 
     tmp = tempfile.mkdtemp()
     results, tally = [], Counter()
+    started = time.time()
+    stopped_early = False
     for r, row, opts in pool:
+        # 9 Dec 2026: two batches (250 and 150 rows) were cancelled at the workflow's 45-minute limit with NOTHING saved,
+        # because the file was only written after the last row and the model had slowed to over 14 s a row. Stop starting
+        # rows in time, and keep the file current as we go, so a slow gateway costs rows, not the whole run.
+        if a.max_minutes and time.time() - started > a.max_minutes * 60:
+            stopped_early = True
+            break
         res = {"id": row["id"], "brand": row["brand"], "plat": row["plat"], "L": row["L"]}
         try:
             path = fetch_image(drive_id(r["Screenshot Link"]), tmp)
@@ -353,8 +371,12 @@ def main():
             tally["error"] += 1
             res["result"] = "error: " + str(e)[:100]
         results.append(res)
+        if len(results) % 5 == 0:
+            save_results(a.out, results)
         time.sleep(0.3)
-    json.dump(results, open(a.out, "w"), ensure_ascii=False, indent=1)
+    save_results(a.out, results)
+    if stopped_early:
+        print(f"STOPPED EARLY after {a.max_minutes:g} minutes: {len(results)} of {len(pool)} rows read")
     print("TALLY", dict(tally))
     for res in results:
         if res.get("result") == "hit" or res.get("tier") in ("exact", "strong"):

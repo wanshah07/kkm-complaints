@@ -139,5 +139,50 @@ class Prompts(unittest.TestCase):
         self.assertIn("Never guess", p)
 
 
+class PartialResults(unittest.TestCase):
+    """9 Dec 2026: two cancelled runs saved nothing. The file is now kept current and a time budget stops the loop."""
+
+    def test_save_results_replaces_the_file_whole(self):
+        import json, os, tempfile
+        d = tempfile.mkdtemp()
+        out = os.path.join(d, "shot_match.json")
+        sm.save_results(out, [{"id": "a", "result": "hit"}])
+        sm.save_results(out, [{"id": "a", "result": "hit"}, {"id": "b", "result": "no pick"}])
+        self.assertEqual([r["id"] for r in json.load(open(out))], ["a", "b"])
+        self.assertEqual(os.listdir(d), ["shot_match.json"])          # no .tmp left behind
+
+    def test_main_accepts_a_time_budget_and_writes_what_is_done(self):
+        import json, os, tempfile
+        from unittest import mock
+        d = tempfile.mkdtemp()
+        out = os.path.join(d, "o.json")
+        rows = [{"ID": f"id{i}", "Date": "2026-09-10", "Brand": "Eucerin", "Platform": "Instagram",
+                 "Nama Kosmetik": "Eucerin Omega Ato cream", "Screenshot Link": "x"} for i in range(6)]
+        clock = iter([0, 1, 2, 3, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410])
+
+        class _Col(list):
+            def to_pylist(self):
+                return []
+        fake_pq = type("pq", (), {"read_table": staticmethod(lambda p: {"notif_no": _Col(), "product": _Col(), "company": _Col()})})
+        fake_pa = type("pa", (), {"parquet": fake_pq})
+        with mock.patch.object(sm, "load_rows", lambda c: rows), \
+                mock.patch.object(sm, "is_candidate_row", lambda r: True), \
+                mock.patch.object(sm, "drive_id", lambda x: "f"), \
+                mock.patch.object(sm, "fetch_image", lambda fid, tmp: None), \
+                mock.patch.object(sm.time, "sleep", lambda s: None), \
+                mock.patch.object(sm.time, "time", lambda: next(clock)), \
+                mock.patch.object(sm.urllib.request if hasattr(sm, "urllib") else __import__("urllib.request").request,
+                                  "urlretrieve", lambda *a, **k: None), \
+                mock.patch.dict("sys.modules", {"pyarrow": fake_pa, "pyarrow.parquet": fake_pq}), \
+                mock.patch("uploader.AppsScriptClient", lambda: object()), \
+                mock.patch.object(sm, "near_entries", lambda *a, **k: [{"no": "N", "product": "P"}]), \
+                mock.patch.object(sm.nm, "match_one", lambda *a, **k: {"why": "no confident entry in the open data"}), \
+                mock.patch.object(sm.nm, "build_index", lambda it: ([], {})), \
+                mock.patch("sys.argv", ["shot_match", "--mode", "choose", "--max", "6", "--max-minutes", "5", "--out", out]):
+            self.assertEqual(sm.main(), 0)
+        got = json.load(open(out))
+        self.assertTrue(0 < len(got) < 6, got)                      # stopped early, kept what was read
+
+
 if __name__ == "__main__":
     unittest.main()
