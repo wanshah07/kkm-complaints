@@ -84,5 +84,73 @@ class NotMatch(unittest.TestCase):
         self.assertIsNone(nm.not_month("tiada"))
 
 
+class FullDateCheck(unittest.TestCase):
+    """8 Dec 2026, row 8988: NOT260805567K was notified 2026-08-20, the post went up 2026-08-16. Same month, so the
+    month check let it through and it had to be taken back by hand. The day decides it when date_notif is in the
+    number's own month (the first notification); a date_notif in another year is a renewal and says nothing."""
+    P = [
+        ("NOT260805567K", "SKINTIFIC NIACINAMIDE BRIGHTENING DAILY MASK", "MY GOLD INTI SDN. BHD.", "2026-08-20"),
+        ("NOT260706602K", "Aveeno Skin Relief Moisturizing Lotion", "JNTL (MALAYSIA) SDN. BHD.", "2026-07-22"),
+        ("NOT221107299K", "Safi Hijabista Bodycare Dry & Fresh Antibacterial Deo Roll On", "WIPRO UNZA (MALAYSIA) SDN. BHD.",
+         "2026-11-26"),
+        ("NOT260406671K", "SKINTIFIC PDRN RADIANCE BRIGHT SERUM SPRAY", "MY GOLD INTI SDN. BHD.", "2026-04-23"),
+        ("NOT260810001K", "Testbrand Calm Repair Day Cream", "TEST SDN BHD", ""),
+    ]
+
+    def setUp(self):
+        self.e, self.ix = nm.build_index(self.P)
+
+    def m(self, L, brand, date):
+        return nm.match_one({"L": L, "brand": brand, "date": date, "plat": "Instagram"}, self.e, self.ix)
+
+    def test_same_month_but_notified_after_the_post_is_held(self):
+        r = self.m("Skintific Niacinamide Brightening Daily Mask", "Skintific", "2026-08-16")
+        self.assertEqual(r["tier"], "hold")
+        self.assertIn("2026-08-20", r["why"])
+        r = self.m("Aveeno Skin Relief Moisturizing Lotion", "Aveeno", "2026-07-01")
+        self.assertEqual(r["tier"], "hold")
+
+    def test_same_month_notified_before_the_post_matches(self):
+        r = self.m("Skintific Niacinamide Brightening Daily Mask", "Skintific", "2026-08-25")
+        self.assertEqual((r["tier"], r["no"]), ("exact", "NOT260805567K"))
+
+    def test_a_renewal_date_after_the_post_does_not_hold_an_old_number(self):
+        r = self.m("Safi Hijabista Bodycare Dry & Fresh Antibacterial Deo Roll On", "SAFI", "2026-11-14")
+        self.assertEqual((r["tier"], r["no"]), ("exact", "NOT221107299K"))
+
+    def test_earlier_month_matches_and_later_month_is_held(self):
+        r = self.m("Skintific PDRN Radiance Bright Serum Spray", "Skintific", "2026-08-16")
+        self.assertEqual((r["tier"], r["no"]), ("exact", "NOT260406671K"))
+        r = self.m("Skintific PDRN Radiance Bright Serum Spray", "Skintific", "2026-03-30")
+        self.assertEqual(r["tier"], "hold")
+
+    def test_same_month_without_a_date_is_not_held_as_before(self):
+        r = self.m("Testbrand Calm Repair Day Cream", "Testbrand", "2026-08-02")
+        self.assertEqual(r["tier"], "exact")
+
+    def test_the_day_check_never_breaks_a_tie(self):
+        # row 7890, 10 Dec 2026: one product under two companies, the newer number notified after the post. Ruling the
+        # newer one out must NOT hand the row the older company's number: a transfer may have ended the old one.
+        e, ix = nm.build_index([
+            ("NOT230201205K", "SimplySiti Dermagic Max Triple Intensive Serum", "SIMPLY SS TRADING SDN. BHD.", "2025-02-10"),
+            ("NOT260806801K", "SimplySiti Dermagic Max Triple Intensive Serum", "BEAUSITI SDN. BHD.", "2026-08-28")])
+        r = nm.match_one({"L": "Dermagic Max Intensive Serum", "brand": "SimplySiti", "date": "2026-08-17",
+                          "plat": "Instagram"}, e, ix)
+        self.assertEqual(r["tier"], "hold")
+        self.assertIn("tie", r["why"])
+
+    def test_three_field_products_still_build(self):
+        e, ix = nm.build_index([("NOT230805974K", "Eucerin Spotless Brightening Booster Serum", "BEIERSDORF")])
+        self.assertEqual(e[0]["dn"], "")
+
+    def test_shot_match_accept_uses_the_same_rule(self):
+        from tools import shot_match as sm
+        entry = self.e[0]
+        ok, why = sm.accept(entry, "Skintific Niacinamide Brightening Daily Mask", "2026-08-16", [entry],
+                            nm.brand_tokens_of("Skintific", "Instagram"))
+        self.assertFalse(ok)
+        self.assertIn("2026-08-20", why)
+
+
 if __name__ == "__main__":
     unittest.main()

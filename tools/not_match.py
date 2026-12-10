@@ -28,7 +28,10 @@ different products or companies tied at the best tier; a notification whose mont
 later than the post's month, since the product was not notified yet when the post went up.
 
 `date_notif` in the open data is the latest RENEWAL date, not the first notification, so the first notification is
-read from the YYMM inside the number.
+read from the YYMM inside the number. When that month IS the post's month, the month alone cannot tell which came
+first, so `date_notif` decides it when it falls in that same month (then it is the first notification, not a renewal):
+a product notified on 20 Aug 2026 was not notified when a post went up on 16 Aug 2026 (row 8988, 8 Dec 2026, which the
+month check let through and a person had to take back).
 """
 import argparse, json, re, sys, unicodedata
 from collections import defaultdict
@@ -68,15 +71,39 @@ def not_month(num):
     return (2000 + int(m.group(1)), int(m.group(2))) if m else None
 
 
+def notified_after(entry, post_date):
+    """
+    Was this entry notified after the post went up? -> "" (no, or cannot tell) or the date it was notified.
+    The YYMM inside the number is the first notification. A later month is after the post. The same month needs the
+    day: `date_notif` gives it when it falls in that same month (otherwise it is a later renewal and says nothing).
+    """
+    m = re.match(r"(\d{4})-(\d{2})(?:-(\d{2}))?", post_date or "")
+    nmn = not_month(entry.get("no"))
+    if not m or not nmn:
+        return ""
+    post_month = (int(m.group(1)), int(m.group(2)))
+    if nmn > post_month:
+        return "%d-%02d" % nmn
+    dn = entry.get("dn") or ""
+    if nmn == post_month and m.group(3) and re.match(r"\d{4}-\d{2}-\d{2}$", dn) \
+            and (int(dn[:4]), int(dn[5:7])) == nmn and dn > post_date[:10]:
+        return dn
+    return ""
+
+
 def build_index(products):
-    """products: [(notif_no, product, company)] -> (list of entries, token -> entry ids)"""
+    """products: [(notif_no, product, company)] or [(notif_no, product, company, date_notif)]
+    -> (list of entries, token -> entry ids)"""
     entries, idx = [], defaultdict(set)
-    for n, p, c in products:
+    for item in products:
+        n, p, c = item[0], item[1], item[2]
+        dn = str(item[3])[:10] if len(item) > 3 and item[3] else ""
         toks = tokens(p)
         if not toks:
             continue
         i = len(entries)
-        entries.append({"no": n, "product": p, "company": c, "norm": " ".join(norm(p).split()), "toks": set(toks)})
+        entries.append({"no": n, "product": p, "company": c, "norm": " ".join(norm(p).split()), "toks": set(toks),
+                        "dn": dn})
         for t in set(toks):
             idx[t].add(i)
     return entries, idx
@@ -143,8 +170,9 @@ def match_one(row, entries, idx):
     tier = ["exact", "strong"][best]
     top_entries = sorted((entries[i] for t, i in scored if order[t] == best), key=lambda e: e["no"])
     out = {"tier": tier, "options": [{"no": e["no"], "product": e["product"], "company": e["company"]} for e in top_entries[:6]]}
+    post_date = row.get("date", "") or ""
     post = None
-    m = re.match(r"(\d{4})-(\d{2})", row.get("date", "") or "")
+    m = re.match(r"(\d{4})-(\d{2})", post_date)
     if m:
         post = (int(m.group(1)), int(m.group(2)))
     valid = [e for e in top_entries if not post or (not_month(e["no"]) or (0, 0)) <= post]
@@ -163,6 +191,12 @@ def match_one(row, entries, idx):
         out.update(tier="hold", why="several numbers for one product: %s" % ", ".join(e["no"] for e in top_entries[:5]))
         return out
     e = top_entries[0]
+    # The day check only ever ADDS a hold: an entry it rules out still counts in the tie and several-numbers checks
+    # above, so it can never pick one company's number over another's.
+    after = notified_after(e, post_date)
+    if after:
+        out.update(tier="hold", why="notified after the post (first notification %s, post %s)" % (after, post_date[:10]))
+        return out
     out.update(no=e["no"], product=e["product"], company=e["company"], diff=sorted(want ^ (e["toks"] - bt))[:6])
     return out
 
@@ -175,7 +209,10 @@ def main():
     a = ap.parse_args()
     import pyarrow.parquet as pq
     t = pq.read_table(a.parquet)
-    products = list(zip(t["notif_no"].to_pylist(), t["product"].to_pylist(), t["company"].to_pylist()))
+    cols = [t["notif_no"].to_pylist(), t["product"].to_pylist(), t["company"].to_pylist()]
+    if "date_notif" in t.column_names:
+        cols.append(t["date_notif"].to_pylist())
+    products = list(zip(*cols))
     entries, idx = build_index(products)
     rows = json.load(open(a.rows))
     plan = {}

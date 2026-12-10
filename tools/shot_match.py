@@ -212,10 +212,9 @@ def accept(entry, quote, post_date, others, brand_tokens=frozenset()):
         return False, "the quote has a word the entry lacks (" + ", ".join(sorted(extra & (MODIFIERS | nm.VARIANT))) + ")"
     if nm._numbers(q) ^ nm._numbers(mine) and nm._numbers(q) - nm._numbers(mine):
         return False, "the quote has a number the entry lacks"
-    m = re.match(r"(\d{4})-(\d{2})", post_date or "")
-    nmn = nm.not_month(entry["no"])
-    if m and nmn and nmn > (int(m.group(1)), int(m.group(2))):
-        return False, "notified after the post (%d-%02d)" % nmn
+    after = nm.notified_after(entry, post_date)
+    if after:
+        return False, "notified after the post (%s)" % after
     for o in others:
         if o is not entry and o["norm"] != entry["norm"] and len(q & (set(o["toks"]) - set(brand_tokens))) >= len(q & core):
             return False, "the quote fits another option equally well"
@@ -311,7 +310,10 @@ def main():
     if not a.parquet:
         urllib.request.urlretrieve("https://storage.data.gov.my/healthcare/cosmetic_notifications.parquet", pq_path)
     t = pq.read_table(pq_path)
-    entries, idx = nm.build_index(zip(t["notif_no"].to_pylist(), t["product"].to_pylist(), t["company"].to_pylist()))
+    cols = [t["notif_no"].to_pylist(), t["product"].to_pylist(), t["company"].to_pylist()]
+    if "date_notif" in getattr(t, "column_names", []):
+        cols.append(t["date_notif"].to_pylist())
+    entries, idx = nm.build_index(zip(*cols))
 
     rows = [r for r in load_rows(AppsScriptClient()) if is_candidate_row(r)]
     pool = []
