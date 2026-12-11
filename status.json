@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-10T19:24:37Z",
+ "checked_at": "2026-12-11T07:41:10Z",
  "platforms": [
   {
    "key": "instagram",
@@ -7,7 +7,7 @@
    "state": "live",
    "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
    "links": 6,
-   "at": "2026-12-10T19:24:49Z"
+   "at": "2026-12-11T07:41:23Z"
   },
   {
    "key": "facebook",
@@ -15,7 +15,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 12 advertisement(s) listed for the test page.",
    "links": 12,
-   "at": "2026-12-10T19:25:07Z"
+   "at": "2026-12-11T07:41:41Z"
   },
   {
    "key": "threads",
@@ -23,15 +23,15 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2026-12-10T19:26:23Z"
+   "at": "2026-12-11T07:43:05Z"
   },
   {
    "key": "tiktok",
    "label": "TikTok links",
    "links": null,
    "state": "live",
-   "at": "2026-12-10T08:33:08Z",
-   "detail": "The link checker is running (last run 2026-12-10 16:33 MYT). Works on links you paste into the Links tab."
+   "at": "2026-12-11T01:57:55Z",
+   "detail": "The link checker is running (last run 2026-12-11 09:57 MYT). Works on links you paste into the Links tab."
   },
   {
    "key": "tiktok_auto",
@@ -46,15 +46,15 @@
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-12-10T19:26:24Z",
+   "at": "2026-12-11T07:43:05Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (2.23 of 10.00 USD used this month). Playwright is only the fallback."
   }
  ],
  "notes": [],
  "session_days_left": {
-  "instagram": 350.4,
+  "instagram": 349.9,
   "facebook": null,
-  "threads": 350.4
+  "threads": 349.9
  },
  "last_sweep": {
   "conclusion": "success",
