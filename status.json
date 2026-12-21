@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-21T00:30:22Z",
+ "checked_at": "2026-12-21T00:49:20Z",
  "platforms": [
   {
    "key": "instagram",
@@ -16,7 +16,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 12 advertisement(s) listed for the test page.",
    "links": 12,
-   "at": "2026-12-21T00:30:33Z"
+   "at": "2026-12-21T00:49:30Z"
   },
   {
    "key": "threads",
@@ -40,15 +40,15 @@
    "label": "TikTok accounts",
    "links": null,
    "state": "live",
-   "at": "2026-12-20T19:42:17Z",
-   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-21 03:42 MYT). Only an account's ten newest are visible at a time."
+   "at": "2026-12-21T00:48:19Z",
+   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-21 08:48 MYT). Only an account's ten newest are visible at a time."
   },
   {
    "key": "apify",
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-12-21T00:30:37Z",
+   "at": "2026-12-21T00:49:36Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (1.42 of 5.00 USD used this month). Playwright is only the fallback."
   }
  ],
