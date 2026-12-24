@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-24T01:34:18Z",
+ "checked_at": "2026-12-24T02:00:08Z",
  "platforms": [
   {
    "key": "instagram",
@@ -16,7 +16,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 12 advertisement(s) listed for the test page.",
    "links": 12,
-   "at": "2026-12-24T01:34:29Z"
+   "at": "2026-12-24T02:00:18Z"
   },
   {
    "key": "threads",
@@ -40,15 +40,15 @@
    "label": "TikTok accounts",
    "links": null,
    "state": "live",
-   "at": "2026-12-23T19:35:18Z",
-   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-24 03:35 MYT). Only an account's ten newest are visible at a time."
+   "at": "2026-12-24T01:59:04Z",
+   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2026-12-24 09:59 MYT). Only an account's ten newest are visible at a time."
   },
   {
    "key": "apify",
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-12-24T01:34:35Z",
+   "at": "2026-12-24T02:00:22Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (2.18 of 5.00 USD used this month). Playwright is only the fallback."
   }
  ],
@@ -62,7 +62,7 @@
  },
  "last_sweep": {
   "conclusion": "success",
-  "at": "2026-12-23T02:00:13Z",
+  "at": "2026-12-24T01:50:25Z",
   "title": "KKM complaint scraper"
  },
  "overall": "live"
