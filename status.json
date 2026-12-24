@@ -1,5 +1,5 @@
 {
- "checked_at": "2026-12-23T19:36:25Z",
+ "checked_at": "2026-12-24T01:34:18Z",
  "platforms": [
   {
    "key": "instagram",
@@ -7,7 +7,8 @@
    "state": "live",
    "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
    "links": 6,
-   "at": "2026-12-23T19:36:37Z"
+   "at": "2026-12-23T19:36:37Z",
+   "carried": true
   },
   {
    "key": "facebook",
@@ -15,7 +16,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 12 advertisement(s) listed for the test page.",
    "links": 12,
-   "at": "2026-12-23T19:36:55Z"
+   "at": "2026-12-24T01:34:29Z"
   },
   {
    "key": "threads",
@@ -23,15 +24,16 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2026-12-23T19:38:10Z"
+   "at": "2026-12-23T19:38:10Z",
+   "carried": true
   },
   {
    "key": "tiktok",
    "label": "TikTok links",
    "links": null,
    "state": "live",
-   "at": "2026-12-23T15:09:02Z",
-   "detail": "The link checker is running (last run 2026-12-23 23:09 MYT). Works on links you paste into the Links tab."
+   "at": "2026-12-24T00:56:59Z",
+   "detail": "The link checker is running (last run 2026-12-24 08:56 MYT). Works on links you paste into the Links tab."
   },
   {
    "key": "tiktok_auto",
@@ -46,15 +48,17 @@
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2026-12-23T19:38:11Z",
-   "detail": "Apify is the main Instagram reader, no login of ours needed (2.03 of 5.00 USD used this month). Playwright is only the fallback."
+   "at": "2026-12-24T01:34:35Z",
+   "detail": "Apify is the main Instagram reader, no login of ours needed (2.18 of 5.00 USD used this month). Playwright is only the fallback."
   }
  ],
- "notes": [],
+ "notes": [
+  "Instagram and Threads were not probed: a sweep or an account check was using the login."
+ ],
  "session_days_left": {
-  "instagram": 337.4,
+  "instagram": 337.2,
   "facebook": null,
-  "threads": 337.4
+  "threads": 337.2
  },
  "last_sweep": {
   "conclusion": "success",
