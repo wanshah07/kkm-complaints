@@ -726,7 +726,6 @@ _UNAVAILABLE_MARKERS = (
     "video is not available",
     "this content isn't available",
     "couldn't find this account",
-    "page not available",          # what a removed or restricted photo post answers with (25 Dec 2026)
 )
 
 
@@ -1209,18 +1208,19 @@ class Scraper:
             if not cover:
                 log.info("[%s/TikTok] the video page names no cover picture", brand)
                 return False
-            data = b""
-            for u in cover["images"]:
-                r = ctx.request.get(u, timeout=20000)
-                if r.ok and is_picture(r.body()):
-                    data = r.body()
-                    break
+            data = []
+            for choices in cover["images"]:
+                for u in choices:
+                    r = ctx.request.get(u, timeout=20000)
+                    if r.ok and is_picture(r.body()):
+                        data.append(r.body())
+                        break
             if not data:
                 log.info("[%s/TikTok] the cover picture could not be read", brand)
                 return False
             now_my = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M (Malaysia time)")
             sheet = ctx.new_page()
-            sheet.set_content(card_html(cover, [data], post.url or url, _tiktok_date(post.url or url) or "", now_my),
+            sheet.set_content(card_html(cover, data, post.url or url, _tiktok_date(post.url or url) or "", now_my),
                               wait_until="load")
             sheet.locator("#card").screenshot(path=path, type="png")
         except Exception as e:
@@ -1233,7 +1233,9 @@ class Scraper:
                 except Exception:
                     pass
         post.screenshot_path = path
-        post.notes.append("screenshot is the video's cover picture and caption from its TikTok page; wording that only "
+        post.notes.append(f"screenshot is {len(data)} of the photo post's {cover['slides']} picture(s) and its caption, from its "
+                          "TikTok page" if cover["slides"] else
+                          "screenshot is the video's cover picture and caption from its TikTok page; wording that only "
                           "appears later in the video is not in it")
         log.info("[%s/TikTok] screenshot: the video page's own cover picture", brand)
         return True

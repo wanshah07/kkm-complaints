@@ -41,10 +41,18 @@ def page_shot(path, base, video=False):
 class CoverFromThePage(unittest.TestCase):
     def test_reads_cover_account_and_caption(self):
         c = tp.cover_from_state(state(), VID)
-        self.assertEqual((c["images"], c["handle"], c["caption"]), ([COVER], "ceravemy", "Nak clear <b>pores</b>"))
+        self.assertEqual((c["images"], c["handle"], c["caption"]), ([[COVER]], "ceravemy", "Nak clear <b>pores</b>"))
 
     def test_first_frame_stands_in_for_a_missing_cover(self):
-        self.assertEqual(tp.cover_from_state(state(cover="", originCover=COVER), VID)["images"], [COVER])
+        self.assertEqual(tp.cover_from_state(state(cover="", originCover=COVER), VID)["images"], [[COVER]])
+
+    def test_a_photo_post_gives_every_slide_up_to_the_limit(self):
+        s = state(); it = s["__DEFAULT_SCOPE__"]["webapp.video-detail"]["itemInfo"]["itemStruct"]
+        it["imagePost"] = {"images": [{"imageURL": {"urlList": [COVER + str(i), "https://evil.example/x"]}} for i in range(12)]}
+        c = tp.cover_from_state(s, VID)
+        self.assertEqual((c["images"], c["slides"]), ([[COVER + str(i)] for i in range(tp.MAX_SLIDES)], 12))
+        h = tp.card_html(c, [jpeg()] * 9, "u", "", "now")
+        self.assertIn("9 of the post&#x27;s 12 picture(s)", h); self.assertIn("TikTok photo post:", h)
 
     def test_another_video_is_never_used(self):
         self.assertIsNone(tp.cover_from_state(state(vid="7000000000000000000"), VID))

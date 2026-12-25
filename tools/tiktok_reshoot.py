@@ -44,14 +44,16 @@ def take(s: Scraper, ctx, row: dict):
     post = Post(brand=row.get("Brand") or "", platform="TikTok", url=url)
     page = ctx.new_page()
     try:
-        r = page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        # A photo post is opened by its /video/ address, as the sweep does: TikTok forwards it, and serves the post's
+        # data that way but not at the /photo/ address itself.
+        r = page.goto(url.replace("/photo/", "/video/"), wait_until="domcontentloaded", timeout=45000)
         page.wait_for_timeout(2500)
         if r is not None and r.status >= 400:
             return "", f"TikTok answered {r.status}", False
         if _is_login_wall(page):
             return "", "TikTok asked for a login instead of the video", False
         if _is_unavailable(page):
-            return "", "TikTok shows this video as unavailable", True
+            return "", "TikTok shows this post as unavailable", True
         if not s._tiktok_picture(ctx, page, post, "reshoot", url):
             return "", "; ".join(post.notes) or "no usable picture", True
         return post.screenshot_path, "", True

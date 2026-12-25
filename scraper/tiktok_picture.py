@@ -24,6 +24,7 @@ STATE_JS = ("() => { const e = document.querySelector('#__UNIVERSAL_DATA_FOR_REH
             " try { return e ? JSON.parse(e.textContent) : null; } catch (x) { return null; } }")
 _PICTURE_HOST = re.compile(r"(?:^|\.)(?:tiktokcdn(?:-[a-z]+)?|ibyteimg)\.com$")
 _MAX_CAPTION = 1500
+MAX_SLIDES = 9   # three rows of three: the stored picture is cut at 2400 px, and a cut slide is a lost claim
 
 
 def _picture_url(u) -> bool:
@@ -42,10 +43,15 @@ def cover_from_state(state, video_id: str) -> Optional[dict]:
     except (KeyError, TypeError, AttributeError):
         return None
     # `cover` is the picture the account chose (it usually carries the claim); `originCover` is the first frame.
-    images = [u for u in (video.get("cover"), video.get("originCover")) if _picture_url(u)]
+    # One entry per picture on the sheet, each a list of addresses to try in turn. A photo post gives every slide.
+    slides = (item.get("imagePost") or {}).get("images") or []
+    images = [[u for u in ((s.get("imageURL") or {}).get("urlList") or []) if _picture_url(u)] for s in slides]
+    images = [x for x in images if x][:MAX_SLIDES]
+    if not images:
+        images = [x for x in [[u for u in (video.get("cover"), video.get("originCover")) if _picture_url(u)]] if x]
     if not images:
         return None
-    return {"images": images, "handle": str(author.get("uniqueId") or ""),
+    return {"images": images, "slides": len(slides), "handle": str(author.get("uniqueId") or ""),
             "nickname": str(author.get("nickname") or ""), "caption": str(item.get("desc") or "").strip()}
 
 
@@ -88,7 +94,14 @@ def card_html(cover: dict, pictures: List[bytes], url: str, posted: str, capture
     e = html.escape
     who = " ".join(x for x in (cover["nickname"], f"(@{cover['handle']})" if cover["handle"] else "") if x)
     cap = cover["caption"]
-    cap = cap[:_MAX_CAPTION] + (" [...]" if len(cap) > _MAX_CAPTION else "")
+    many = len(pictures) > 1
+    limit = 500 if many else _MAX_CAPTION
+    cap = cap[:limit] + (" [...]" if len(cap) > limit else "")
+    kind = "photo post" if cover["slides"] else "video"
+    what = (f"{len(pictures)} of the post's {cover['slides']} picture(s) and its caption, as given on the post's own TikTok page. "
+            "This is not a screenshot of the TikTok page." if cover["slides"] else
+            "The video's cover picture and caption, as given on the video's own TikTok page. This is not a screenshot of "
+            "the TikTok page, and words that only appear later in the video are not shown.")
     imgs = "".join(f'<img src="data:image/jpeg;base64,{base64.b64encode(p).decode()}">' for p in pictures)
     return f"""<!doctype html><meta charset="utf-8"><style>
 body{{margin:0;background:#fff;color:#111;font:22px/1.45 Arial,'Noto Sans','Noto Color Emoji',sans-serif}}
@@ -96,9 +109,10 @@ body{{margin:0;background:#fff;color:#111;font:22px/1.45 Arial,'Noto Sans','Noto
 .m{{color:#333;overflow-wrap:anywhere}} .r{{display:flex;gap:28px;margin-top:20px;align-items:flex-start}}
 .p{{width:700px;flex:none}} .p img{{width:700px;display:block;border:1px solid #bbb}}
 .c{{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}} .f{{margin-top:20px;font-size:18px;color:#444}}
-</style><div id="card"><h1>TikTok video: {e(who) or 'account not named on the page'}</h1>
+.many .r{{flex-direction:column-reverse}} .many .p{{width:1144px;display:flex;flex-wrap:wrap;gap:8px}}
+.many .p img{{width:374px;max-height:600px;object-fit:contain;box-sizing:border-box}}
+</style><div id="card" class="{'many' if many else ''}"><h1>TikTok {kind}: {e(who) or 'account not named on the page'}</h1>
 <div class="m">Link: {e(url)}<br>Posted: {e(posted or 'not known')} &nbsp; Captured: {e(captured)}</div>
 <div class="r"><div class="p">{imgs}</div><div class="c"><b>Caption</b>
 {e(cap) or '(no caption)'}</div></div>
-<div class="f">The video's cover picture and caption, as given on the video's own TikTok page. This is not a screenshot of the TikTok page,
-and words that only appear later in the video are not shown.</div></div>"""
+<div class="f">{e(what)}</div></div>"""
