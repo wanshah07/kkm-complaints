@@ -760,7 +760,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     def _review_input(post) -> ReviewInput:
         return ReviewInput(brand=post.brand, platform=post.platform, url=post.url, text=post.text,
-                           screenshot_path=post.screenshot_path, product_hints=hints.get(post.brand),
+                           screenshot_path=post.screenshot_path, picture_missing=post.picture_missing, product_hints=hints.get(post.brand),
                            target_type=types.get(post.brand, ""))
 
     focus_term = (args.focus or "").strip().lower()
@@ -866,7 +866,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     focus_skipped += 1
                     continue
                 ri = ReviewInput(brand=post.brand, platform=post.platform, url=post.url, text=post.text,
-                                 screenshot_path=post.screenshot_path, product_hints=hints.get(post.brand),
+                                 screenshot_path=post.screenshot_path, picture_missing=post.picture_missing, product_hints=hints.get(post.brand),
                                  target_type=types.get(post.brand, ""))
 
                 def _spend(verdict: dict) -> None:

@@ -161,6 +161,7 @@ class ReviewInput:
     text: str
     screenshot_path: Optional[str] = None
     product_hints: Optional[list] = None
+    picture_missing: bool = False   # a picture was wanted and could not be taken: "no claims in the text" is not the whole post
     target_type: str = ""   # "" / "Brand" for a brand's own page; "Doctor" or "KOL" for a promoter
 
 
@@ -726,7 +727,7 @@ def review(inp: ReviewInput, use_llm: bool = True, provider: Optional[str] = Non
                           "this is the regex rulebook's verdict, not a review")
         return _normalise(v)
 
-    if not prescreen(inp.text) and not inp.screenshot_path and len(inp.text or "") < 2000:
+    if not prescreen(inp.text) and not inp.screenshot_path and not inp.picture_missing and len(inp.text or "") < 2000:
         v = offline_verdict(inp.text)
         v["reviewer"] = "rules-only (no candidates)"
         return _normalise(v)

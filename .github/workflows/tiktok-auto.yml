@@ -42,7 +42,7 @@ on:
         type: boolean
         default: false
       reshoot_ids:
-        description: 'Instead of a discovery run: take the screenshot of these TikTok complaint IDs again (comma separated)'
+        description: 'Instead of a discovery run: take the screenshot of these TikTok complaint IDs again (comma separated, up to 100)'
         type: string
         required: false
         default: ''
@@ -135,7 +135,7 @@ jobs:
   reshoot:
     if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.reshoot_ids }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75   # up to 100 videos, one at a time with a pause
     env:
       TZ: Asia/Kuala_Lumpur
       PYTHONUNBUFFERED: '1'

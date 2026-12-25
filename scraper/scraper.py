@@ -33,6 +33,7 @@ from dateutil import parser as dateparser
 from playwright.sync_api import Browser, BrowserContext, Page, TimeoutError as PWTimeout, sync_playwright
 
 from apify_reader import ApifyFeed
+from tiktok_picture import STATE_JS, card_html, cover_from_state, is_picture, looks_blank
 
 log = logging.getLogger("kkm.scraper")
 
@@ -65,6 +66,7 @@ class Post:
     known: bool = False      # already in the sheet or the Reviewed ledger: never opened, main.py skips it
     owner: Optional[str] = None   # the account the post turned out to belong to (read off the page), when known
     notes: List[str] = field(default_factory=list)   # things the row's Remarks should say that are not errors
+    picture_missing: bool = False  # the page was read but no usable picture of it could be taken
     always_current: bool = False   # an advertisement running today: the date window never sets it aside
 
 
@@ -724,6 +726,7 @@ _UNAVAILABLE_MARKERS = (
     "video is not available",
     "this content isn't available",
     "couldn't find this account",
+    "page not available",          # what a removed or restricted photo post answers with (25 Dec 2026)
 )
 
 
@@ -1164,6 +1167,77 @@ class Scraper:
             ctx.route(re.compile(r".*\.(mp4|webm|m3u8|woff2?)(\?.*)?$"), lambda route: route.abort())
         return ctx
 
+    # TikTok has told this run that its embed player is limited; it is not asked again until the next run.
+    tiktok_player_limited = False
+
+    def _tiktok_picture(self, ctx: BrowserContext, page: Page, post: "Post", brand: str, url: str) -> bool:
+        """
+        The evidence picture of the TikTok video open in `page`. True when a usable one was taken.
+
+        In order: the cover picture the page itself names (tiktok_picture.py), TikTok's embed player, and the page as
+        it stands. The page as it stands is kept only when it shows the video: a blank page, or TikTok's login
+        dialog over the video, is not evidence of anything and is never stored. The row then says so.
+        """
+        if self._tiktok_cover_shot(ctx, page, post, brand, url) or self._tiktok_embed_shot(ctx, post, brand, url):
+            return True
+        _save_screenshot(page, post, brand, "TikTok", url, self.out_dir)
+        why = ""
+        if not post.screenshot_path:
+            why = "the page could not be photographed"
+        elif _tiktok_login_dialog_up(page):
+            why = "TikTok's login box covered the video"
+        elif looks_blank(post.screenshot_path):
+            why = "the video did not load"
+        if not why:
+            return True
+        post.screenshot_path = None
+        post.picture_missing = True
+        post.notes.append(f"no usable screenshot ({why}): take one by hand before filing")
+        log.warning("[%s/TikTok] no usable picture of %s: %s", brand, post.url or url, why)
+        return False
+
+    def _tiktok_cover_shot(self, ctx: BrowserContext, page: Page, post: "Post", brand: str, url: str) -> bool:
+        """The cover picture, account and caption the open video page carries, drawn on one plain sheet."""
+        vid = re.search(r"/(?:video|photo)/(\d{10,})", post.url or url)
+        if not vid:
+            return False
+        fname = re.sub(r"[^a-z0-9]+", "_", f"{brand}_TikTok_{urlsplit(url).path}".lower()).strip("_")[:90]
+        path = os.path.join(self.out_dir, f"{fname}.png")
+        sheet = None
+        try:
+            cover = cover_from_state(page.evaluate(STATE_JS), vid.group(1))
+            if not cover:
+                log.info("[%s/TikTok] the video page names no cover picture", brand)
+                return False
+            data = b""
+            for u in cover["images"]:
+                r = ctx.request.get(u, timeout=20000)
+                if r.ok and is_picture(r.body()):
+                    data = r.body()
+                    break
+            if not data:
+                log.info("[%s/TikTok] the cover picture could not be read", brand)
+                return False
+            now_my = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M (Malaysia time)")
+            sheet = ctx.new_page()
+            sheet.set_content(card_html(cover, [data], post.url or url, _tiktok_date(post.url or url) or "", now_my),
+                              wait_until="load")
+            sheet.locator("#card").screenshot(path=path, type="png")
+        except Exception as e:
+            log.info("[%s/TikTok] cover picture not taken (%s)", brand, type(e).__name__)
+            return False
+        finally:
+            if sheet is not None:
+                try:
+                    sheet.close()
+                except Exception:
+                    pass
+        post.screenshot_path = path
+        post.notes.append("screenshot is the video's cover picture and caption from its TikTok page; wording that only "
+                          "appears later in the video is not in it")
+        log.info("[%s/TikTok] screenshot: the video page's own cover picture", brand)
+        return True
+
     def _tiktok_embed_shot(self, ctx: BrowserContext, post: "Post", brand: str, url: str) -> bool:
         """
         Screenshot a TikTok video from TikTok's own embed player. True when the picture was taken.
@@ -1175,9 +1249,11 @@ class Scraper:
         TikTok's embed player (tiktok.com/embed/v2/<id>, the widget any website may show) plays the same video with
         no dialog: the account's name and handle, and the video's cover frame. It carries no caption; the caption
         is the post's text, read from the video page as before. Nothing on either page is pressed, hidden or
-        altered. A signed-in session never reaches this.
+        altered. Second choice since 25 Dec 2026 (see _tiktok_picture): TikTok limits this player.
         """
         vid = re.search(r"/(?:video|photo)/(\d{10,})", post.url or url)
+        if self.tiktok_player_limited:
+            return False
         browser = ctx.browser
         if not vid or browser is None:
             return False
@@ -1197,7 +1273,12 @@ class Scraper:
             ep.goto(f"https://www.tiktok.com/embed/v2/{vid.group(1)}", wait_until="domcontentloaded", timeout=30000)
             ep.wait_for_function(
                 "() => { const i = document.querySelector(\"#embed-v3 img[class*='CoverImage']\");"
-                " return !!i && i.complete && i.naturalWidth > 0; }", timeout=12000)
+                " return (!!i && i.complete && i.naturalWidth > 0) || !!document.querySelector('#rate-limit-title'); }",
+                timeout=12000)
+            if ep.locator("#rate-limit-title").count():
+                self.tiktok_player_limited = True
+                log.warning("[%s/TikTok] TikTok is limiting its embed player; not asked again in this run", brand)
+                return False
             ep.wait_for_timeout(500)
             ep.locator("#embed-v3").first.screenshot(path=path, type="png")
         except Exception as e:
@@ -1978,16 +2059,10 @@ class Scraper:
             post.posted_at = _extract_date(page)
             if platform == "TikTok":
                 post.posted_at = _tiktok_date(page.url) or _tiktok_date(url) or post.posted_at
-            # TikTok, logged out: the login dialog is over the video by now, so the picture comes from TikTok's
-            # embed player instead (see _tiktok_embed_shot). Everything else is the ordinary screenshot.
-            if not (platform == "TikTok" and _tiktok_login_dialog_up(page)
-                    and self._tiktok_embed_shot(ctx, post, brand, url)):
+            if platform == "TikTok":
+                self._tiktok_picture(ctx, page, post, brand, url)
+            else:
                 _save_screenshot(page, post, brand, platform, url, self.out_dir)
-                if platform == "TikTok" and _tiktok_login_dialog_up(page):
-                    # It was up and the embed could not be read, or it arrived while the picture was being taken.
-                    if not self._tiktok_embed_shot(ctx, post, brand, url):
-                        log.warning("[%s/%s] TikTok's login dialog is over the video and the embed player could not "
-                                    "be read; the screenshot carries the dialog", brand, platform)
             if not post.text:
                 post.errors.append("no text extracted")
         except PWTimeout:

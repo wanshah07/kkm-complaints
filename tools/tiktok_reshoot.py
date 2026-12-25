@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """
-Take the screenshot of a filed TikTok row again, from TikTok's embed player (Wan, 14 Nov 2026).
+Take the screenshot of a filed TikTok row again (Wan, 14 Nov 2026; from the video page since 25 Dec 2026).
 
-Why: a logged-out TikTok video page lays a "Log in to TikTok" dialog over the video, and until the fix of
-14 Nov 2026 the screenshot was taken with that dialog on top of the post (rows 7338-7340, the first automatic
-TikTok run). A row already in the sheet is never opened again by a sweep, so its picture stays as it is unless
-it is asked for here.
+Why: a row already in the sheet is never opened again by a sweep, so a blank picture, or one with TikTok's login
+dialog over the video, stays as it is unless it is asked for here.
 
 What it does, per complaint ID given: read the row, check it is a TikTok video row that is still open (New or
-In-Progress) and not an own-brand row, take the picture from tiktok.com/embed/v2/<id> (scraper.py,
-_tiktok_embed_shot), store it through the same Apps Script upload the scraper uses, and write the new Drive link
-into Screenshot Link with update_fields. Nothing else on the row changes: not Status, not the verdict, not the
-text. A row that fails any check is named with its reason and left exactly as it was.
+In-Progress) and not an own-brand row, open the video page, take the picture the same way a sweep does (scraper.py,
+_tiktok_picture), store it through the same Apps Script upload the scraper uses, and write the new Drive link into
+Screenshot Link with update_fields. Nothing else on the row changes: not Status, not the verdict, not the text. A row
+that fails any check, or a video with no usable picture, is named with its reason and left exactly as it was.
+
+Videos are opened one at a time with the sweep's own pause between them, and the run stops when TikTok stops
+answering: a page that will not load is not asked for again and again.
 
 Usage: python tools/tiktok_reshoot.py --ids KKM-...,KKM-... [--dry-run]
 """
@@ -20,17 +21,44 @@ import argparse, base64, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scraper"))
 import yaml  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
-from scraper import Post, Scraper  # noqa: E402
+from scraper import Post, Scraper, _is_login_wall, _is_unavailable, _pace  # noqa: E402
 from uploader import AppsScriptClient, compress_screenshot  # noqa: E402
 
 OWN = ("lumixpert", "facerinna", "facerina", "bodibreze", "nextprime", "valorith")
 VIDEO = re.compile(r"^https://www\.tiktok\.com/@[A-Za-z0-9._]+/(?:video|photo)/\d{10,}$")
 
 
-class _Shooter(Scraper):
-    """Only what _tiktok_embed_shot reads: the run settings and where to write the picture."""
-    def __init__(self, run_cfg: dict, out_dir: str):
-        self.run_cfg, self.out_dir = run_cfg, out_dir
+MAX_IDS = 100
+STOP_AFTER = 5   # videos in a row that would not open
+
+
+def split_ids(raw: str):
+    """(the IDs of this run, the ones over the limit), each once, in the order given."""
+    ids = list(dict.fromkeys(x for x in re.split(r"[\s,]+", raw or "") if x))
+    return ids[:MAX_IDS], ids[MAX_IDS:]
+
+
+def take(s: Scraper, ctx, row: dict):
+    """(picture path, why not, opened): opened is False when TikTok did not serve the page at all."""
+    url = row["Post URL"].strip()
+    post = Post(brand=row.get("Brand") or "", platform="TikTok", url=url)
+    page = ctx.new_page()
+    try:
+        r = page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        page.wait_for_timeout(2500)
+        if r is not None and r.status >= 400:
+            return "", f"TikTok answered {r.status}", False
+        if _is_login_wall(page):
+            return "", "TikTok asked for a login instead of the video", False
+        if _is_unavailable(page):
+            return "", "TikTok shows this video as unavailable", True
+        if not s._tiktok_picture(ctx, page, post, "reshoot", url):
+            return "", "; ".join(post.notes) or "no usable picture", True
+        return post.screenshot_path, "", True
+    except Exception as e:
+        return "", f"the video page did not load ({type(e).__name__})", False
+    finally:
+        page.close()
 
 
 def refuse(row: dict) -> str:
@@ -51,31 +79,41 @@ def main() -> int:
     ap.add_argument("--ids", required=True)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
-    ids = [x.strip() for x in re.split(r"[\s,]+", args.ids) if x.strip()][:40]
+    ids, later = split_ids(args.ids)
+    if later:
+        print(f"::warning::{len(later)} ID(s) over the {MAX_IDS} a run takes were not done: {', '.join(later)}")
     if not ids:
         print("no complaint ID given"); return 1
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "..", "scraper", "config.yaml"), encoding="utf-8") as f:
-        run_cfg = (yaml.safe_load(f) or {}).get("run", {})
+        cfg = yaml.safe_load(f) or {}
+    run_cfg = cfg.get("run", {})
     out = os.path.join(os.getcwd(), "reshoot_tmp"); os.makedirs(out, exist_ok=True)
     client = AppsScriptClient()
-    done = failed = 0
+    shooter = Scraper(cfg, out)
+    done = failed = shut = 0
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=bool(run_cfg.get("headless", True)))
-        ctx = browser.new_context()
+        ctx = shooter._context(browser, use_storage=False)
         try:
-            for cid in ids:
+            for n, cid in enumerate(ids):
+                if shut >= STOP_AFTER:
+                    failed += len(ids) - n
+                    print(f"::warning::stopped: {shut} videos in a row would not open; not done: {', '.join(ids[n:])}")
+                    break
                 row = client._post({"action": "get", "id": cid}).get("row") or {}
                 why = refuse(row)
                 if why:
                     failed += 1; print(f"RESHOOT|{cid}|skipped|{why}", flush=True); continue
-                url = row["Post URL"].strip()
-                post = Post(brand=row.get("Brand") or "", platform="TikTok", url=url)
-                if not _Shooter(run_cfg, out)._tiktok_embed_shot(ctx, post, "reshoot", url):
-                    failed += 1; print(f"RESHOOT|{cid}|failed|the embed player could not be read", flush=True); continue
+                if n:
+                    _pace(run_cfg.get("pause_between_posts"), "the next TikTok video")
+                picture, why, opened = take(shooter, ctx, row)
+                shut = 0 if opened else shut + 1
+                if not picture:
+                    failed += 1; print(f"RESHOOT|{cid}|failed|{why}", flush=True); continue
                 if args.dry_run:
                     done += 1; print(f"RESHOOT|{cid}|dry-run|picture taken, nothing written", flush=True); continue
-                link = client.upload_screenshot(base64.b64encode(compress_screenshot(post.screenshot_path)).decode(),
+                link = client.upload_screenshot(base64.b64encode(compress_screenshot(picture)).decode(),
                                                 "image/jpeg", f"{cid}_tiktok.jpg")
                 if not link:
                     failed += 1; print(f"RESHOOT|{cid}|failed|the picture could not be stored", flush=True); continue
