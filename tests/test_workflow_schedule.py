@@ -50,5 +50,18 @@ class WorkflowSchedule(unittest.TestCase):
         self.assertIn('run_cfg["min_post_date"] = args.since.strip()', main)
 
 
+class FrugalSchedules(unittest.TestCase):
+    """26 Dec 2026: named hours, so a small job can never quietly become 96 runs a day."""
+
+    def crons(self, name):
+        doc = yaml.safe_load((WF.parent / name).read_text(encoding="utf-8"))
+        return [c["cron"] for c in (doc.get("on") or doc[True])["schedule"]]
+
+    def test_small_jobs(self):
+        self.assertEqual(self.crons("tiktok-auto.yml"), ["41 2,10,18 * * *"])
+        self.assertEqual(self.crons("platform-status.yml"), ["17 6 * * *"])
+        self.assertEqual(self.crons("tiktok-links.yml"), ["7 * * * *"])
+
+
 if __name__ == "__main__":
     unittest.main()

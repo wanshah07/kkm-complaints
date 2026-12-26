@@ -20,11 +20,11 @@
 name: TikTok auto discovery
 
 on:
-  # Every three hours. GitHub fires this repository's schedules late and not every time (the 15-minute link
-  # review lands a few times a day), so the interval is short on purpose: ten posts an account stay visible, and
-  # a run with nothing new is a ten-second job with no browser.
+  # Three times a day, at named hours. It was every three hours, of which GitHub started about three a day
+  # (20 to 25 Dec 2026); a schedule at named hours starts late but does start, so this keeps the pace and stops
+  # it ever becoming eight. Each run also re-measures the platforms (tiktok-status-refresh.yml).
   schedule:
-    - cron: '41 */3 * * *'
+    - cron: '41 2,10,18 * * *'
   workflow_dispatch:
     inputs:
       handle:

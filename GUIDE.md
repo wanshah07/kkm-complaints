@@ -253,7 +253,7 @@ Two things that are *not* handle problems, and that no amount of editing will fi
 TikTok cannot be swept by account: a runner is shown an empty post list (measured 5 Oct, and nothing here tries to get round it). A single video page does load, so TikTok works **by link**.
 
 1. Open the dashboard and press **Manage ▾ → TikTok links** (on a phone: the **TikTok** tab in the bottom bar). Paste video links, one per line (`tiktok.com/@handle/video/…`, or a `vm.tiktok.com` / `vt.tiktok.com` short link) and press **Add links**.
-2. Within about 15 minutes the scheduled *TikTok link review* workflow claims what is waiting (up to ten at a time), reads each video, screenshots it and reviews it.
+2. The scheduled *TikTok link review* workflow (every hour on paper; GitHub starts it a few times a day, and **Run workflow** starts it at once) claims what is waiting (up to ten at a time), reads each video, screenshots it and reviews it.
 3. **Nothing is filed by itself.** The panel shows each link as *Waiting → Queued → Reading now* and then:
    - **Unacceptable or Risky** → *Your decision*, with the verdict and product. **Add to database** files it in the main table as a KOL row (Brand = the account's handle, the screenshot included); **Dismiss** drops it.
    - **Acceptable** (or already reviewed) → *Done*, and the row clears itself after 10 minutes.
@@ -953,7 +953,7 @@ The URL itself is also checked at startup: it should look like `https://script.g
 
 ### Check now: refreshing the platform pills (4 Dec 2026)
 
-Wan: *"add button to refresh platform"*. The pills in the header come from a file GitHub writes on a schedule (every 3 hours on paper; GitHub skips scheduled runs, so a check can be many hours old). **⟳ Check now**, at the end of the strip, does three things:
+Wan: *"add button to refresh platform"*. The pills in the header come from a file GitHub writes after each *TikTok auto discovery* run (three a day) and once a day by itself (GitHub starts scheduled runs late, so a check can be many hours old). **⟳ Check now**, at the end of the strip, does three things:
 
 1. re-reads the published check at once;
 2. asks the backend to start a new check on GitHub (the *Platform status* workflow), at most once every 5 minutes;

@@ -1368,13 +1368,13 @@ const LANES = [
   { lane: 'Sweep (kkm-complaints)', c: '--lane-sweep', rows: [
     { src: [['scraper.yml', 'wanshah07/kkm-complaints · main'], ['Targets tab', 'Google Sheet · brands and handles']], run: ['Weekly sweep', 'GitHub cron · Fri 23:30 MYT · or Run workflow'], kind: 'routine', a1: 'cron',
       dst: [['Complaints tab', 'Google Sheet · one row per finding'], ['Reviewed ledger', 'never reads a post twice']] },
-    { src: [['tiktok-links.yml', 'links pasted in the dashboard']], run: ['TikTok link review', 'GitHub cron · every 15 min on paper, a few times a day in practice'], kind: 'cron', a1: 'claims 10',
+    { src: [['tiktok-links.yml', 'links pasted in the dashboard']], run: ['TikTok link review', 'GitHub cron · every hour on paper, a few times a day in practice'], kind: 'cron', a1: 'claims 10',
       dst: [['Links tab', 'held findings wait for a decision']] },
-    { src: [['tiktok-auto.yml', 'Targets tab · TikTok column']], run: ['TikTok auto discovery', 'GitHub cron · every 3 h on paper · ten newest videos'], kind: 'cron', a1: 'new videos',
+    { src: [['tiktok-auto.yml', 'Targets tab · TikTok column']], run: ['TikTok auto discovery', 'GitHub cron · three times a day · ten newest videos'], kind: 'cron', a1: 'new videos',
       dst: [['Complaints tab', 'filed as New, like a sweep post']] },
     { src: [['account-check.yml', 'every handle in the Targets tab']], run: ['Account check', 'GitHub cron · daily slice · profile only'], kind: 'cron', a1: 'status',
       dst: [['TargetStatus tab', 'the badges in the Targets panel']] },
-    { src: [['platform-status.yml', 'one profile per platform']], run: ['Platform status', 'GitHub cron · every 3 h on paper · or the Check now button'], kind: 'cron', a1: 'status.json',
+    { src: [['platform-status.yml', 'one profile per platform']], run: ['Platform status', 'after each TikTok run · once a day · or the Check now button'], kind: 'cron', a1: 'status.json',
       dst: [['Status strip', 'under the header of this page']] },
     { src: [['skintific-watch.yml', 'Meta Ad Library (Malaysia) · Instagram hashtags via Apify']], run: ['Skintific watch', 'GitHub cron · adverts Mon 12:41 MYT · hashtags Mon 13:17 MYT'], kind: 'cron', a1: 'starts scraper.yml',
       dst: [['Complaints tab', 'adverts and posts about Skintific that are not from its own pages']] }
@@ -2655,7 +2655,7 @@ document.addEventListener('visibilitychange', () => { if (autoRefreshOk() && Dat
 let platDetailKey = '';
 let platCheckedAt = '', platFmt = null;
 // "checked 26 Nov, 04:33 pm GMT+8 (6 h ago)": the time the file says, and how old that is NOW. Amber once it is older than 7 hours, because the check
-// runs every 3 hours and GitHub sometimes skips one: an old check must look old, not like today's.
+// runs a few times a day and GitHub starts it late: an old check must look old, not like today's.
 function showPlatWhen() {
   const el = $('platWhen');
   const t = Date.parse(platCheckedAt);
