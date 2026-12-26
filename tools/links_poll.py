@@ -18,6 +18,9 @@ import sys
 
 import requests
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scraper"))
+import public_log  # noqa: E402
+
 
 class Refused(Exception):
     pass
@@ -36,15 +39,20 @@ def call(payload: dict) -> dict:
 
 
 def emit(**kv) -> None:
-    line = "\n".join(f"{k}={v}" for k, v in kv.items())
+    # On a runner the next job prints its environment into a public log, so what names an account travels sealed
+    # (scraper/public_log.py) and only the rest is printed here.
+    named = [k for k in ("links", "meta") if kv.get(k)]
+    if public_log.is_public():
+        kv = {k: public_log.seal(v) if k in named else v for k, v in kv.items()}
     path = os.environ.get("GITHUB_OUTPUT")
     if path:
         with open(path, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    print(line)
+            f.write("\n".join(f"{k}={v}" for k, v in kv.items()) + "\n")
+    print("\n".join(f"{k}={'(sealed)' if public_log.is_public() and k in named else v}" for k, v in kv.items()))
 
 
 def main() -> int:
+    public_log.install()
     mode = sys.argv[1] if len(sys.argv) > 1 else "gather"
     if mode == "gather":
         given = " ".join((os.environ.get("INPUT_LINKS") or "").split())
@@ -67,7 +75,7 @@ def main() -> int:
         emit(count=len(links), links=" ".join(links), claimed="true")
         return 0
     if mode == "fail":
-        links = (os.environ.get("LINKS") or "").split()
+        links = public_log.unseal(os.environ.get("LINKS") or "").split()
         run = "#" + os.environ.get("GITHUB_RUN_NUMBER", "?")
         if links:
             call({"action": "links_update", "updates": [

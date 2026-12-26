@@ -41,6 +41,7 @@ import requests  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 from scraper import Scraper, _pace, env_str  # noqa: E402
 from uploader import AppsScriptClient  # noqa: E402
+import public_log  # noqa: E402
 import tiktok_discover as ttd  # noqa: E402
 
 PACE = [12, 28]          # seconds between profiles: a profile visit opens no post, so less than the sweep's 45-120
@@ -165,12 +166,15 @@ def main() -> int:
     ap.add_argument("--recheck-hours", type=float, default=0, help="leave out accounts checked this recently")
     ap.add_argument("--dry-run", action="store_true", help="check, print, write nothing to the sheet")
     args = ap.parse_args()
+    public_log.install()
 
     with open(os.path.join(HERE, "..", "scraper", "config.yaml"), encoding="utf-8") as f:
         cfg = yaml.safe_load(f) or {}
     cfg.setdefault("run", {})["max_posts_per_profile"] = PROFILE_LINKS
     client = AppsScriptClient()
     pairs = pairs_from(client.targets(), set((cfg.get("platforms") or {}).keys()), args.platform, args.brand)
+    for name, _plat, h in pairs:
+        public_log.register(name, h)
 
     status, can_write = {}, not args.dry_run
     backend_states = None
@@ -181,7 +185,7 @@ def main() -> int:
     except Exception as e:
         if "unknown action" in str(e).lower():
             print("::notice::the deployed Apps Script has no Targets panel support yet (Targets.gs + a new version); "
-                  "results are printed here and not stored", flush=True)
+                  "results are not stored", flush=True)
             can_write = False
         else:
             print(f"::warning::account status could not be read ({str(e)[:120]}); checking in sheet order", flush=True)
@@ -244,8 +248,9 @@ def main() -> int:
                 results.append(rec)
                 pending.append(rec)
                 tally[(plat, rec["state"])] += 1
-                print("CHECK|%s|%s|%s|%s|%s|%s|%s" % (brand, plat, handle, rec["state"], rec.get("posts", 0),
-                                                     rec.get("suggest", ""), rec["detail"]), flush=True)
+                if not public_log.is_public():      # the result of one account is in the Targets panel, not in a public log
+                    print("CHECK|%s|%s|%s|%s|%s|%s|%s" % (brand, plat, handle, rec["state"], rec.get("posts", 0),
+                                                         rec.get("suggest", ""), rec["detail"]), flush=True)
                 if len(pending) >= 15:
                     flush()
         finally:

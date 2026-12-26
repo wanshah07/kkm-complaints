@@ -258,7 +258,7 @@ function targetSave_(t, original) {
     if (!hasHandle && !String(row[ix('Type')] || '').trim()) {
       return { ok: false, error: 'Give at least one handle. (A website row needs its Type instead.)' };
     }
-    sheet.getRange((at >= 0 ? at : rows.length) + 2, 1, 1, headers.length).setValues([row]);
+    sheet.getRange((at >= 0 ? at : rows.length) + 2, 1, 1, headers.length).setValues([sanitizeRowForSheet_(row)]);
     targetLog_(at >= 0 ? 'edit' : 'add', name, at >= 0 ? targetRowObject_(headers, rows[at]) : null, targetRowObject_(headers, row));
     if (changed.length) targetStatusDrop_(name, changed);      // a new handle has not been tested yet
     return { ok: true, name: at >= 0 ? String(rows[at][ix('Brand')]).trim() : name, added: at < 0, changed: changed };
@@ -299,7 +299,7 @@ function targetUndo_() {
       if (h === 'Active') return v === true || String(v).toLowerCase() === 'true';
       return v === undefined || v === null ? '' : String(v).replace(/^[=+]+/, '');
     });
-    sheet.getRange(rows.length + 2, 1, 1, headers.length).setValues([row]);
+    sheet.getRange(rows.length + 2, 1, 1, headers.length).setValues([sanitizeRowForSheet_(row)]);
     SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TLOG_SHEET_NAME)
       .getRange(u.row, TLOG_HEADERS.length).setNumberFormat('@').setValue(tstatusText_(new Date()));
     targetLog_('undo', u.name, null, targetRowObject_(headers, row));

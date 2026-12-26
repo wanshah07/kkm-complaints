@@ -17,9 +17,15 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 import model_fallback
+from public_log import is_public
 from npra_rules import RULEBOOK, acceptable_hints, offline_verdict, prescreen
 
 log = logging.getLogger("kkm.evaluator")
+
+
+def _reply_head(raw: str) -> str:
+    """The start of a reply that could not be used. It can quote the post and the verdict, so a public log gets none of it."""
+    return "" if is_public() else ": %r" % raw[:300]
 
 
 def env_str(name: str, default: str = "") -> str:
@@ -527,8 +533,8 @@ def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str)
         # object in it, and the log said only "Expecting value: line 1 column 1" - nothing to
         # diagnose from. Say what came back, then ask once more for the object alone, keeping
         # the model's own answer in the thread so it reformats rather than re-judges.
-        log.warning("reviewer%s: %s replied without a JSON object (%d chars, finish=%s): %r",
-                    where, model, len(raw), getattr(resp.choices[0], "finish_reason", "?"), raw[:300])
+        log.warning("reviewer%s: %s replied without a JSON object (%d chars, finish=%s)%s",
+                    where, model, len(raw), getattr(resp.choices[0], "finish_reason", "?"), _reply_head(raw))
         retry = dict(kwargs)
         retry["messages"] = list(kwargs["messages"]) + [
             {"role": "assistant", "content": raw},
@@ -539,7 +545,8 @@ def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str)
         try:
             data = _parse_reply(raw)
         except json.JSONDecodeError:
-            log.warning("reviewer%s: %s still no JSON object after one reminder: %r", where, model, raw[:300])
+            log.warning("reviewer%s: %s still no JSON object after one reminder (%d chars)%s", where, model,
+                        len(raw), _reply_head(raw))
             raise
     if str(data.get("verdict") or "").strip().title() not in VERDICTS:
         # 3 Oct 2026: four Threads posts (runs 67, 70, 73, 77) came back as valid JSON with no
@@ -696,8 +703,9 @@ def _check_grounding(verdict: dict, inp: ReviewInput) -> dict:
             f"[VERIFY before filing: quoted wording not found in the scraped caption ({sample}) "
             f"- confirm against the screenshot before this reaches the sheet] " + reason
         )
-        log.warning("%s: reviewer quoted wording absent from the post's own caption text (%s) - "
-                    "flagged needs_visual_verification", inp.url, sample)
+        log.warning("%sreviewer quoted wording absent from the post's own caption text%s - "
+                    "flagged needs_visual_verification", "" if is_public() else inp.url + ": ",
+                    "" if is_public() else f" ({sample})")
     return verdict
 
 

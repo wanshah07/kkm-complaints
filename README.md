@@ -148,7 +148,9 @@ paused, and if it is ever re-enabled the cron comes out first (one driver per jo
 GitHub Actions: add the secrets listed at the top of
 `.github/workflows/scraper.yml` under **Settings → Secrets and variables →
 Actions**. The cron runs it weekly. Use *Run workflow* for
-a manual, batched or dry run. Each run uploads `out/` (report + screenshots) as an artefact for 30 days.
+a manual, batched or dry run. A run uploads nothing and its log
+names no account and no post, because this repository is public (GUIDE section 8); `out/` (report + screenshots) is
+kept only by a run on your own computer.
 
 **Windows PC alternative (Option B, residential IP, your own logged-in browser session):**
 

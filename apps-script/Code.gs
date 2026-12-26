@@ -1567,7 +1567,9 @@ function ownBrandAct_(id, action) {
       rowVals[COL['Remarks']] = NOT_OWN_TAG + ' (Wan, ' + today + '): not an own-brand complaint, back in the Complaints list. | ' + old;
     }
     rowVals[COL['Updated At']] = nowIso_();
-    sheet.getRange(r, 1, 1, HEADERS.length).setValues([rowVals]);
+    // getValues() hands a cell back without the apostrophe that kept it text, so a caption starting with "=" would
+    // come alive as a formula here: every whole-row write goes through the sanitiser.
+    sheet.getRange(r, 1, 1, HEADERS.length).setValues([sanitizeRowForSheet_(rowVals)]);
     // The sheet's Status dropdown was built before 'Action taken' existed: give this one cell the current list, so it is
     // not flagged as invalid data (setup() would redo every row, but Wan should not have to run it for this).
     try {

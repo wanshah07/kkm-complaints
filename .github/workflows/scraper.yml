@@ -282,11 +282,4 @@ jobs:
           echo "python main.py ${ARGS[*]}"
           python main.py "${ARGS[@]}"
 
-      - name: Upload run artefacts (report + screenshots)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: kkm-run-${{ github.run_id }}
-          path: scraper/out/
-          retention-days: 30
-          if-no-files-found: ignore
+      # Findings are in the sheet; to see a full report, run main.py on a computer (GUIDE section 8).

@@ -135,7 +135,7 @@ class InstagramHashtag(Scraper):
                 p.errors.append(f"not clearly Malaysian ({verdict}: {why}) - not reviewed "
                                 f"(Malaysia filter, {self.malaysia})")
                 info["not_my"] += 1
-                log.info("[#%s/Instagram] dropped @%s: %s (%s)", tag, owner or "?", verdict, why)
+                log.info("[#%s/Instagram] dropped one post: %s", tag, verdict)
                 return False
         return True
 

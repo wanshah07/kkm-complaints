@@ -218,7 +218,7 @@ class AdKeyword(Scraper):
                                                 f"not clearly Malaysian ({why}) - not reviewed (Malaysia filter)")
                                 info[verdict] += 1
                                 if verdict == "not_my":
-                                    log.info("[ads:%s/Facebook] dropped %s: %s", kw, card.get("advertiser") or "?", why)
+                                    log.info("[ads:%s/Facebook] dropped one advertisement: not Malaysian", kw)
                                 by.setdefault(brand, []).append(p)
                                 continue
                             if should_stop and should_stop():

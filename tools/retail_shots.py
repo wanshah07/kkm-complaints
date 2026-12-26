@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scraper"))
 from uploader import AppsScriptClient, compress_screenshot  # noqa: E402
+import public_log  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 SOCIAL = {"instagram", "threads", "facebook", "tiktok", "youtube", "x", "twitter"}
@@ -127,6 +128,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--max-minutes", type=int, default=150)
     args = ap.parse_args()
+    public_log.install()
     client = AppsScriptClient()
     rows = pick_rows(client, args)
     print(f"{len(rows)} rows to photograph (dry_run={args.dry_run})", flush=True)
@@ -154,14 +156,15 @@ def main():
                     outcome, why = "upload-failed", str(e)[:140]
             tally[outcome] += 1; per_host[h][outcome] += 1
             streak[h] = streak[h] + 1 if outcome == "blocked" else 0
-            print(f"SHOT|{r['ID']}|{h}|{outcome}|{link}|{why}", flush=True)
+            print(f"SHOT|{r['ID']}|{outcome}" if public_log.is_public()
+                  else f"SHOT|{r['ID']}|{h}|{outcome}|{link}|{why}", flush=True)
             if streak[h] >= 3:
-                skipped_hosts.add(h); print(f"  3 walls in a row on {h}: skipping the rest of its rows this run", flush=True)
+                skipped_hosts.add(h); print(f"  3 walls in a row on {public_log.who(h)}: skipping the rest of its rows this run", flush=True)
             time.sleep(random.uniform(3, 8))
         browser.close()
     print("SUMMARY", dict(tally), flush=True)
     for h, c in per_host.items():
-        print(f"  {h}: {dict(c)}", flush=True)
+        print(f"  {public_log.who(h)}: {dict(c)}", flush=True)
 
 
 if __name__ == "__main__":

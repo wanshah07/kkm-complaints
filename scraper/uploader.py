@@ -276,15 +276,15 @@ class AppsScriptClient:
     def held_add(self, records: List[Dict]) -> dict:
         """
         Park posts the run held back for a visual check in the dashboard's To check segment (Wan, 11 Oct 2026).
-        A failure here must never fail a run: the post is in the reviewed ledger either way, so only the card
-        is lost, and the run summary still names the post as a HOLD.
+        A failure here must never fail a run: it answers ok False, and main.py then leaves the post out of the
+        reviewed ledger so the next run judges it again.
         """
         if not records:
             return {"ok": True, "added": 0}
         try:
             return self._post({"action": "held_add", "records": records}, retries=3)
         except Exception as e:
-            log.warning("could not park the held post(s) in the To check tab (%s); the run summary still names them", e)
+            log.warning("could not park the held post(s) in the To check tab (%s); they are judged again next run", e)
             return {"ok": False, "error": str(e)}
 
     def insert(self, records: List[Dict], batch_size: int = 10) -> dict:

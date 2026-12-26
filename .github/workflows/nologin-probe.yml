@@ -54,11 +54,4 @@ jobs:
         run: python -m playwright install --with-deps chromium
       - name: Probe
         run: python tools/nologin_probe.py --instagram "$IG" --threads "$TH" --sweep-test "$SWEEP_TEST" --out nologin_out
-      - name: Upload the pictures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: nologin-probe-${{ github.run_id }}
-          path: nologin_out/
-          retention-days: 7
-          if-no-files-found: ignore
+      # No files are kept from this run. Run the tool on a computer to keep its files.

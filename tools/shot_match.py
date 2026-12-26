@@ -40,6 +40,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "scraper"))
 
 import not_match as nm  # noqa: E402
+import public_log  # noqa: E402
 
 OWN = ["facerinna", "facerina", "valorith", "lumixpert", "bodibreze", "nextprime", "body breze", "bodybreze", "next prime"]
 THUMB = "https://drive.google.com/thumbnail?id={id}&sz=w1400"
@@ -300,6 +301,7 @@ def main():
     ap.add_argument("--max-minutes", type=float, default=0,
                     help="stop starting new rows after this many minutes and write what is done (0 = no limit)")
     a = ap.parse_args()
+    public_log.install()
 
     import random
     import urllib.request
@@ -380,6 +382,9 @@ def main():
     if stopped_early:
         print(f"STOPPED EARLY after {a.max_minutes:g} minutes: {len(results)} of {len(pool)} rows read")
     print("TALLY", dict(tally))
+    if public_log.is_public():
+        print("The rows and their matches are written only by a run on your own computer: this log is public.")
+        return 0
     for res in results:
         if res.get("result") == "hit" or res.get("tier") in ("exact", "strong"):
             print("  ", res["id"], res["brand"], "|", res["L"][:45] or res.get("read", "")[:45], "->", res.get("no"), res.get("product", "")[:50])

@@ -95,7 +95,7 @@ function heldAdd_(records) {
                 String(rec.held_found || nowIso_().slice(0, 10)), 'to check', body, nowIso_()]);
     });
     if (add.length) {
-      sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, add.length, HELD_HEADERS.length).setValues(add);
+      sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, add.length, HELD_HEADERS.length).setValues(sanitizeRowsForSheet_(add));
     }
     return { ok: true, added: add.length, skipped: skipped.length };
   });

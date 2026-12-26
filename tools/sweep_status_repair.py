@@ -49,7 +49,9 @@ def main():
     ap.add_argument("--platforms", default="Instagram,Threads")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    import public_log
     from uploader import AppsScriptClient
+    public_log.install()
     client = AppsScriptClient()
     admin = client._post({"action": "targets_admin"}, retries=3)
     status = admin.get("status") or {}
@@ -57,7 +59,7 @@ def main():
     sample = next(iter(status.values()), {})
     print("status records: %d; fields seen: %s" % (len(status), sorted(sample.keys())), flush=True)
     records = pick(status, args.after, args.before, args.platforms.split(","), names)
-    for b, p, h, at, note in records:
+    for b, p, h, at, note in records if not public_log.is_public() else []:   # a public log names no account
         print("CLEAR %-22s %-10s @%-26s swept %s note=%r" % (b, p, h, at, note[:60]), flush=True)
     print("%d record(s) match %s..%s on %s" % (len(records), args.after, args.before, args.platforms), flush=True)
     if args.dry_run or not records:

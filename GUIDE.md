@@ -13,7 +13,7 @@ Everything you do week to week, and everything you change without touching code.
 | Change which Claude model reviews | GitHub variable | [5](#5-tuning-the-review) |
 | Skip a Friday, or change the time | `.github/workflows/scraper.yml` | [6](#6-the-schedule) |
 | Run it right now | GitHub Actions | [7](#7-running-on-demand) |
-| Work out why nothing was found | Run log + artefact | [8](#8-troubleshooting) |
+| Work out why nothing was found | Run log + Targets panel | [8](#8-troubleshooting) |
 | See the overall picture, export CSV / PDF / Word / Google Doc | Dashboard, Overview | [11](#11-overview-routes-and-exports) |
 | Route a complaint to another regulator, set up its form | Dashboard, Routes | [11](#11-overview-routes-and-exports) |
 | Use it on a phone or tablet (Samsung included) | Dashboard | [11](#11-overview-routes-and-exports) |
@@ -183,7 +183,7 @@ A check older than ten days is marked "may be out of date". **Sort** puts the ac
 
 **Every change is logged, and a removal can be undone.** Each add, edit and removal is written to the sheet's `TargetsLog` tab with the row as it was and as it became. After a removal, **Undo: put "…" back** appears under the list and restores the row exactly; its accounts read "Not checked yet" until the next account check.
 
-**One-time deploy:** add `apps-script/Targets.gs` as a new file in the Apps Script editor, re-paste `Code.gs` (it carries four new routes), then Deploy → Manage deployments → New version. Until then the panel shows the list read only and says so, and the account check prints its results in its run log instead of storing them. Status is kept in its own sheet tab, `TargetStatus`; do not add status columns to the Targets tab, because every extra column there is read as a platform.
+**One-time deploy:** add `apps-script/Targets.gs` as a new file in the Apps Script editor, re-paste `Code.gs` (it carries four new routes), then Deploy → Manage deployments → New version. Until then the panel shows the list read only and says so, and the account check stores nothing. Status is kept in its own sheet tab, `TargetStatus`; do not add status columns to the Targets tab, because every extra column there is read as a platform.
 
 ### The same post is never reviewed twice
 
@@ -221,9 +221,9 @@ Runs 60 and 62 reached the model for 65 posts and got prose back for 62 of them:
 
 What happens now:
 
-- **The reply is logged** (first 300 characters) when it has no JSON object, so the cause can be read from the run log instead of guessed.
+- **The reply's length and why it ended are logged** when it has no JSON object. Its first 300 characters are printed only by a run on your own computer, because they can quote the post.
 - **One reminder is sent** ("reply with ONLY the JSON object"), with the model's own answer kept in the thread so it reformats rather than re-judges.
-- **If it still fails, the post is left alone**: not filed, not in the ledger, not marked known. The next run reviews it again. The summary prints `REVIEWER FAILED on N post(s)` with the accounts and the first cause, and the run carries a GitHub warning annotation.
+- **If it still fails, the post is left alone**: not filed, not in the ledger, not marked known. The next run reviews it again. The summary prints `REVIEWER FAILED on N post(s)` with the number of accounts and the first cause, and the run carries a GitHub warning annotation.
 - **Deliberate rules-only stays as it was**: `--no-llm` and a missing API key still produce rules-only verdicts, because there nothing was configured to fail.
 
 **A gateway that ignores `response_format` never shows the model the field names** (dry run 63, deepseek-v4-pro, 30 Sep 2026). Every first reply was a prose report; the retry came back with `decision` instead of `verdict` and no `confidence`; and the replies that did parse read as confidence 0.0, below the push threshold, so a genuine Unacceptable would have been filed as a skip. Now both the first request and the reminder spell out the schema's key names, a confidence is parsed from a number, `"0.85"`, `"85"` or `"85%"`, and a reply with no usable confidence counts as a failed review (left unjudged, reported) rather than a silent 0.0.
@@ -232,14 +232,14 @@ To re-screen posts already buried by runs 60 and 62, delete today's rows from th
 
 ### When a handle in the sheet is wrong
 
-A wrong handle costs the whole target, quietly, every run — the profile opens, the grid loads, and every post is discarded as somebody else's. Run `35411935644` lost all of `@drjaynelim_`'s posts that way because the Targets row still read `jaynelim_`. Two different failures, both now reported in the run summary under **handles to check in the Targets tab**:
+A wrong handle costs the whole target, quietly, every run — the profile opens, the grid loads, and every post is discarded as somebody else's. Run `35411935644` lost all of `@drjaynelim_`'s posts that way because the Targets row still read `jaynelim_`. Two different failures, both counted in the run summary under **handles to check in the Targets tab**. Which account, and the handle to use, is in the dashboard's Targets panel, in that account's last-sweep note (the run log is public and names nobody, section 8):
 
 | Reported as | What happened | What the run does |
 |---|---|---|
 | `RENAMED` | The profile URL redirected: the account answers to a different handle now. | Follows the redirect and **reviews the posts normally**, under the handle it landed on. Nothing is lost. |
 | `drift` | No redirect, but **half or more** of the grid belongs to **one** other account. | Reports it. Nothing is reviewed under the other handle, nothing is reassigned. |
 
-**Neither one edits your sheet.** The Targets tab is yours; the run tells you which row to change and why.
+**Neither one edits your sheet.** The Targets tab is yours; the Targets panel tells you which row to change and why.
 
 A doctor sharing a clinic's or a brand's post is the ordinary case and is never reported — across the 18–19 September sweep that ran at one or two of six posts per profile. The threshold is deliberately set above that.
 
@@ -429,7 +429,7 @@ Easiest: open the profile in your browser, copy the address bar, paste the whole
 
 If the URL shows a long number instead of a name, that numeric ID works too, paste it as the handle (or the full URL containing it).
 
-**A wrong handle is not silent.** The run log says `no post links found — profile not available (handle wrong or region-blocked)` and saves a screenshot of what it saw into the run artefact.
+**A wrong handle is not silent.** The account's last-sweep note in the Targets panel says `no post links found`, the run log gives the reason beside that account's number, and the account check marks the account in the Targets panel.
 
 ### Adding a new brand and taking it live — the whole flow
 
@@ -726,7 +726,7 @@ Found 17 Sep 2026. A Threads post — a pink-office meme captioned *"when they a
 
 This is a different failure from the screenshot bugs above. Those made the reviewer look at the wrong thing. This one shows it can look at the right thing and still state something false, confidently, as if quoting the post. A high confidence number does not mean the citation is real.
 
-**Every Risky or Unacceptable verdict that quotes specific wording is now checked against the post's own scraped caption.** If the quoted phrase appears nowhere in that text, the row is held back — never pushed to the sheet — and the run summary shows it plainly:
+**Every Risky or Unacceptable verdict that quotes specific wording is now checked against the post's own scraped caption.** If the quoted phrase appears nowhere in that text, the row is held back — never pushed to the sheet — and waits in the dashboard's **To check** segment. The run summary counts it (`flagged: 1`); a run on your own computer prints it whole:
 
 ```
 pushed: 0   skipped: 12   flagged: 1   errors: 1
@@ -737,13 +737,13 @@ pushed: 0   skipped: 12   flagged: 1   errors: 1
 
 **A finding may rest on who posted it.** Wan's ruling, 18 Sep 2026: where the content of a post by a `Dr` account endorses a product, that is an endorsement under Part 10 s.4.1 — the title sits in the byline, not the caption. So the check counts the account handle and the Targets row name as quotable evidence alongside the caption. Two sound Dr Helmi Heals findings were held before this, because the reviewer quoted `@drhelmiheals` and the guard could only see caption text.
 
-**What this catches:** a fabricated quote — wording attributed to the post's text that the scrape never captured. **What it cannot catch:** a fabricated claim read off the *image* rather than the caption, since there is no caption text to check it against. Since 11 Oct 2026 a flagged post is no longer left in the run log: it waits in the dashboard's **To check** segment (section 12). A flagged row still needs your eyes before it becomes a sheet entry; an unflagged Risky or Unacceptable is not thereby proven true — it only means nothing in its own citation contradicted itself. Open the run's artifact and look at the screenshot before treating any high-confidence verdict as settled, flagged or not.
+**What this catches:** a fabricated quote — wording attributed to the post's text that the scrape never captured. **What it cannot catch:** a fabricated claim read off the *image* rather than the caption, since there is no caption text to check it against. Since 11 Oct 2026 a flagged post is no longer left in the run log: it waits in the dashboard's **To check** segment (section 12). A flagged row still needs your eyes before it becomes a sheet entry; an unflagged Risky or Unacceptable is not thereby proven true — it only means nothing in its own citation contradicted itself. Open the screenshot from the dashboard before treating any high-confidence verdict as settled, flagged or not.
 
 ### Checking a reviewer before you trust it
 
 A model that agrees with Haiku on five compliant posts has proved nothing — compliant posts are easy and everything agrees on them. What tells you whether a reviewer is safe to run is where it *disagrees*, and whether you side with it.
 
-Run it: **Actions → Run workflow**, tick **compare**. Every post is put to both reviewers — the same caption, the same screenshot, in the same run — and the summary prints the splits:
+Run it on your own computer: `python main.py --compare --brand "Name"` in `scraper/`. Every post is put to both reviewers — the same caption, the same screenshot, in the same run — and the summary prints the splits. (Ticking **compare** in Actions gives only the agreement count: that log is public.)
 
 ```
   --- reviewer comparison ---   anthropic:claude-haiku-4-5  vs  openai:kimi-k2.7
@@ -760,7 +760,7 @@ A comparison run never pushes — `--compare` forces `--dry-run`, because neithe
 
 ### Knowing what it actually cost
 
-Every run ends with a **reviewer spend** block in the log and a `spend` object in `run_report.json`:
+Every run ends with a **reviewer spend** block in the log:
 
 ```
   --- reviewer spend ---
@@ -797,7 +797,7 @@ A scheduled run has no inputs, so the Friday run is exactly the run you get by p
 - **One run at a time.** The workflow's concurrency group means a scheduled run and a manual run never overlap, so the sheet is never written by two runs at once. A run that arrives while one is going waits for it (GitHub keeps one waiting run; a newer waiting run replaces an older waiting one, never the one running).
 - **Change the time**: edit the cron line. Subtract 8 hours from the Malaysian time you want.
 - **Skip a week**: Actions → KKM complaint scraper → ⋯ → Disable workflow, then Enable it afterwards.
-- **If it fails**, the run page carries a red error. *Apps Script unreachable* means the /exec URL answered with a web page instead of data, usually a stale deployment (Deploy → Manage deployments → New version; see section 8's table). *Complaints not filed* means findings were made but did not reach the sheet: they are in `payload_failed.json` in the run's artefact, stay out of the ledger, and the next run tries them again.
+- **If it fails**, the run page carries a red error. *Apps Script unreachable* means the /exec URL answered with a web page instead of data, usually a stale deployment (Deploy → Manage deployments → New version; see section 8's table). *Complaints not filed* means findings were made but did not reach the sheet: those posts stay out of the ledger, so the next run judges and files them again.
 - **Dormancy**: GitHub pauses schedules in a repository with no commits for 60 days. Any push, or one manual run, re-arms it.
 
 **Why there was no cron from 19 Sep to 6 Nov 2026.** The sweep was then driven by the **KKM weekly cosmetic ads sweep** routine, which dispatched the workflow in batches (`only_type=brand`, then `only_type=person` until nothing was unreached). A cron beside it fired a second, unbatched run that competed for the same runner: run `35381137970` held it for 2h 42m, re-walked 51 already-judged targets and filed nothing while the batch with real work sat queued. That chain is paused now. **If it is ever re-enabled, take the cron out first**: one driver per job, never two.
@@ -810,7 +810,7 @@ GitHub → repo → **Actions** → *KKM complaint scraper* → **Run workflow**
 
 | Input | Use |
 |---|---|
-| `dry_run` | Tick to scrape and review but write nothing to the sheet. Results appear in the log and artefact. |
+| `dry_run` | Tick to scrape and review but write nothing to the sheet. The log gives the counts; to read the verdicts, do the dry run on your own computer. |
 | `brand` | One brand only, exact name from the `Targets` tab |
 | `platform` | `Instagram`, `Facebook` or `Threads` |
 
@@ -837,7 +837,19 @@ Both kinds of run are titled *"… (no login)"* (*KKM ads keyword - …*, *KKM h
 
 ## 8. Troubleshooting
 
-Open the run: GitHub → **Actions** → click the run. The summary at the end of the *Run scraper* step lists every brand and platform. The **Artifacts** section holds the full report, screenshots, and a picture of any profile that came back empty.
+Open the run: GitHub → **Actions** → click the run. The summary at the end of the *Run scraper* step has one line per account and platform, then the counts.
+
+**The log names nobody** (26 Dec 2026). A run uploads nothing, an account reads as `account 12` (the same number all through one run, a different one in the next), links read `[link]`, and no line joins a post to a verdict or a reason. Nothing you need is lost:
+
+| You want | Where it is |
+|---|---|
+| Findings, with caption, reason and screenshot | Complaints tab / dashboard |
+| Posts held for your eyes | **To check** (Held tab) |
+| Every post judged, with its verdict | `Reviewed` tab of the sheet (no reason is kept for an Acceptable post) |
+| What happened to one account, or the handle to correct | Targets panel, last-sweep note |
+| The full report, a dry run's verdicts, a reviewer comparison, a picture of an empty profile | Run it on your own computer: `python main.py ...` in `scraper/` prints everything and writes `out/` |
+
+What you type in the *Run workflow* form (a brand, a hashtag) shows on the run page: GitHub prints it, so do not type a name there that should stay private.
 
 | Log says | Cause | Fix |
 |---|---|---|
@@ -902,7 +914,7 @@ Two things changed:
 - The wall check no longer relies on a password box. It reads the page text for a platform's gate wording, but only when the post itself is absent from the page, so a dismissible login prompt floating over a readable post still counts as readable.
 - A post behind a wall is now marked `blocked`: it never reaches the reviewer, and it is counted in the run's **errors**, not quietly among the skips. A platform we cannot see is a gap in the sweep, not a pass.
 
-The screenshot is still saved to the artifact so you can see for yourself what the runner was served.
+A run on your own computer still saves the screenshot, so you can see for yourself what the page showed.
 
 ### Why a verdict used to move between runs
 
@@ -1082,7 +1094,7 @@ A post the reviewer called Unacceptable or Risky but whose reasoning quoted word
 - **File as cosmetic ad** — added to Complaints as *Iklan Kosmetik*, exactly as the scraper would have filed it, Remarks noting that it was checked by you.
 - **Route to…** — added to Complaints on the route you pick (MDA, MMC, Makanan, …), with the description rewritten for that route.
 
-Filed and dismissed posts stay in the `Held` tab as history; only *to check* ones are listed. If the backend is not updated when a run holds a post, the run says so in its log, the post is still named as a HOLD in the summary, and it can be added by hand.
+Filed and dismissed posts stay in the `Held` tab as history; only *to check* ones are listed. If the backend is not updated when a run holds a post, the run says so in its log and leaves the post out of the reviewed ledger, so the next run judges it again.
 
 ### Putting it live
 
