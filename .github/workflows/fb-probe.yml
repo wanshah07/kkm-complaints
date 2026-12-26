@@ -83,11 +83,4 @@ jobs:
           ONLY: ${{ inputs.only_sweep_test && '--only-sweep-test' || '' }}
           NOPUB: ${{ inputs.no_public_page && '--no-public-page' || '' }}
         run: python tools/fb_probe.py --handle "$HANDLE" --public "$PUBLIC" --adq "$ADQ" --ads-page "$ADS_PAGE" --sweep-test "$SWEEP_TEST" --resolve "$RESOLVE" --search "$SEARCH" $ONLY $NOPUB --out fb_probe_out
-      - name: Upload the pictures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fb-probe-${{ github.run_id }}
-          path: fb_probe_out/
-          retention-days: 7
-          if-no-files-found: ignore
+      # No files are kept from this run. Run the tool on a computer to keep its files.

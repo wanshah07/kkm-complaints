@@ -1487,7 +1487,9 @@ function downloadBlob(blob, filename) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 }
 function b64ToBlob(b64, mime) { const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new Blob([u8], { type: mime }); }
-function csvLine(cells) { return cells.map(v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(','); }
+// A cell that starts with = + - @ (or a tab) is run as a formula when the file is opened in Excel or Sheets, and the
+// captions in it are strangers' text: an apostrophe in front keeps it text. A plain number is left alone.
+function csvLine(cells) { return cells.map(v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(','); }
 let exportBusy = false;
 async function exportCsv() {
   if (exportBusy) return; exportBusy = true; toast('Preparing CSV…', 60000);

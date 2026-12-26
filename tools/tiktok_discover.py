@@ -38,6 +38,9 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scraper"))
+import public_log  # noqa: E402
+
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
       "Chrome/128.0.0.0 Safari/537.36")
 _HANDLE = re.compile(r"^[A-Za-z0-9._]{2,30}$")
@@ -64,12 +67,16 @@ def call(payload: dict) -> dict:
 
 
 def emit(**kv) -> None:
-    line = "\n".join(f"{k}={v}" for k, v in kv.items())
+    # On a runner the next job prints its environment into a public log, so what names an account travels sealed
+    # (scraper/public_log.py) and only the rest is printed here.
+    named = [k for k in ("links", "meta") if kv.get(k)]
+    if public_log.is_public():
+        kv = {k: public_log.seal(v) if k in named else v for k, v in kv.items()}
     path = os.environ.get("GITHUB_OUTPUT")
     if path:
         with open(path, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    print(line)
+            f.write("\n".join(f"{k}={v}" for k, v in kv.items()) + "\n")
+    print("\n".join(f"{k}={'(sealed)' if public_log.is_public() and k in named else v}" for k, v in kv.items()))
 
 
 def clean_handle(raw) -> str:
@@ -202,12 +209,15 @@ def choose(found: Dict[str, List[dict]], known_ids: set, min_date: str, cap: int
 
 
 def main() -> int:
+    public_log.install()
     try:
         cap = min(60, max(1, int((os.environ.get("TIKTOK_AUTO_MAX") or "20").strip())))
     except ValueError:
         cap = 20
     only = clean_handle(os.environ.get("INPUT_HANDLE") or "")
     targets, notes = tiktok_targets(call({"action": "targets"}).get("targets") or [])
+    for low, t in targets.items():
+        public_log.register(t["name"], low, t["handle"])
     for n in notes:
         print(f"::notice::{n}")
     if only:
@@ -226,10 +236,11 @@ def main() -> int:
         vids, problem = read_embed(session, t["handle"])
         if problem:
             problems.append(f"{t['name']} (@{t['handle']}): {problem}")
-            print(f"::warning::TikTok discovery: {t['name']} (@{t['handle']}): {problem}")
+            print(f"::warning::TikTok discovery: {public_log.who(t['name'])}"
+                  + ("" if public_log.is_public() else f" (@{t['handle']})") + f": {problem}")
             continue
         found[t["handle"]] = vids
-        print(f"{t['name']:<28} @{t['handle']:<24} {len(vids)} video(s) listed")
+        print(f"{public_log.who(t['name']):<28} " + ("" if public_log.is_public() else f"@{t['handle']:<24} ") + f"{len(vids)} video(s) listed")
     if not found:
         # Every account failed. That is the embed page itself, not seven wrong handles: say so loudly.
         print("::error::TikTok discovery read no account at all; TikTok may have changed or withdrawn the embed page")
@@ -248,7 +259,7 @@ def main() -> int:
         if len(newest) == 10 and not any(i in known_ids for i in newest):
             # Only ten are ever visible. If none of them has been seen before, either this account is new
             # to the list or it posted more than ten since the last run and the older ones are out of reach.
-            print(f"::notice::TikTok @{handle}: all ten newest videos are new to us. First run for this account, "
+            print(f"::notice::TikTok {public_log.alias(handle) if public_log.is_public() else '@' + handle}: all ten newest videos are new to us. First run for this account, "
                   f"or more than ten were posted since the last run (the older ones can no longer be listed).")
     links, counts = choose(found, known_ids, min_post_date(), cap)
     held_over = counts["new"] - len(links)

@@ -37,6 +37,7 @@ try:  # .env next to this file is loaded when present (local / Windows runs); CI
 except ImportError:
     pass
 
+import public_log
 from evaluator import ReviewInput, review
 from scraper import Scraper, canonical_url, date_allowed
 from webfeeds import WEB_TYPE_LABEL, WebCollector, load_web_rows
@@ -66,6 +67,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("kkm.main")
+public_log.install()      # this repository's run logs are public: see public_log.py
 
 
 def load_config(path: str) -> dict:
@@ -227,22 +229,24 @@ def _detach_screenshot(rec: dict, client, post, platform: str = "TikTok") -> Non
         rec["screenshot_link"] = link
 
 
-def _park_for_check(client, post, verdict: dict, run_cfg: dict, drive, dry_run: bool) -> None:
+def _park_for_check(client, post, verdict: dict, run_cfg: dict, drive, dry_run: bool) -> bool:
     """
     A post held back for a visual check used to live only in the run log (and, from then on, in nobody's
     attention). Wan, 11 Oct 2026: "for held post and to check by eye, do put different segment, so I can check
     and process further". It is parked in the Held tab with its whole record and screenshot, and the dashboard's
-    To check segment offers Dismiss / File as cosmetic ad / Route to. Never fails a sweep: the post is already in
-    the reviewed ledger, so a failure here only costs the card, and the run summary still prints the HOLD.
+    To check segment offers Dismiss / File as cosmetic ad / Route to. Never fails a sweep. Returns False when the
+    card could not be stored: the run log is public and names no post (26 Dec 2026), so the caller then keeps the
+    post out of the reviewed ledger and the next run judges it again instead of losing it.
     """
     if client is None or dry_run:
-        return
+        return True
     try:
         rec = build_record(post, verdict, run_cfg, drive)
         _detach_screenshot(rec, client, post, platform=post.platform)
-        client.held_add([rec])
+        return bool((client.held_add([rec]) or {}).get("ok", True))
     except Exception as e:
-        log.warning("could not park the held post %s for the To check segment: %s", post.url, e)
+        log.warning("could not park a held post for the To check segment: %s", e)
+        return False
 
 
 def link_outcomes(report: dict, link_map: Dict[str, str], links: List[str],
@@ -455,6 +459,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # --- targets: the sheet's Targets tab wins over config.yaml when reachable ---------
     brands = resolve_targets(cfg, args.targets, client, report)
+    public_log.register_brands(brands)
     # Website rows (pharmacy chains, retailers, brand sites; Targets tab, 4 Oct 2026) carry no
     # Instagram/Facebook/Threads handle, only a Type. They must not enter the social sweep: with
     # no handle they sort as "judged", so 292 of them would join the rotated tail, change its
@@ -496,7 +501,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                         for b in brands for plat, h in (b.get("handles") or {}).items() if h}
         brands = []
     if tt_mode:
-        tt_links, tt_bad = parse_links(os.environ.get("TIKTOK_LINKS", ""))
+        tt_links, tt_bad = parse_links(public_log.unseal(os.environ.get("TIKTOK_LINKS", "")))
+        for _h, _m in link_meta().items():
+            public_log.register(_m["name"], _h)
         for text, why in tt_bad:
             log.warning("TikTok link ignored (%s): %s", why, text)
             report["errors"].append(f"TikTok link ignored ({why}): {text}")
@@ -523,6 +530,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         # Rows the collector will never scan (the retailer parent rows, Shopee) leave the list HERE, before
         # the rotation, so an offset counts only rows that can be reached and the chain's arithmetic
         # (offset + targets reached) holds. They are reported once, not once per run per row.
+        public_log.register_brands(web_list)
         _wc = WebCollector(run_cfg)
         _skipped = [(r, _wc.classify(r)[0]) for r in web_list]
         report.setdefault("web_rows_skipped", [{"brand": r["name"], "channel": r["type"], "why": k[5:]}
@@ -945,8 +953,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     held_records[post.url] = rec
                     entry["why"] = "held for the decision in the Links panel"
                     report.setdefault("held", []).append(entry)
-                    log.info("%s: %s (%s) held for the Links panel, not filed", post.url, v["verdict"],
-                             v.get("confidence"))
+                    log.info("1 post held for the decision in the Links panel, not filed")
                     known.add(cu)
                     continue
                 would_push = ((v["verdict"] == "Unacceptable" and v.get("confidence", 0) >= min_conf)
@@ -958,9 +965,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                     # strength of that reasoning alone - it waits for eyes on the screenshot.
                     entry["why"] = "needs visual verification before filing - see GUIDE.md"
                     report["flagged"].append(entry)
-                    log.warning("%s: %s (%s) held back pending visual check, not pushed",
-                               post.url, v["verdict"], v.get("confidence"))
-                    _park_for_check(client, post, v, run_cfg, drive, args.dry_run)
+                    log.warning("1 post held back pending visual check, not pushed")
+                    if not _park_for_check(client, post, v, run_cfg, drive, args.dry_run):
+                        reviewed.pop()      # no card was stored: leave it unjudged so the next run finds it again
+                        report["errors"].append("a held post could not be stored in the Held tab; it is judged again next run")
                 elif would_push:
                     rec = build_record(post, v, run_cfg, drive)
                     records.append(rec)
@@ -986,7 +994,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         report["web"] = {"source": web_source, "rows": len(brands), "walled_hosts": dict(scraper.walled),
                          "rows_skipped": len(report.get("web_rows_skipped", []))}
         if scraper.walled:
-            log.warning("walled website host(s): %s", "; ".join(f"{h} ({w})" for h, w in scraper.walled.items()))
+            log.warning("walled website host(s): %s", len(scraper.walled) if public_log.is_public()
+                        else "; ".join(f"{h} ({w})" for h, w in scraper.walled.items()))
     missed = [] if link_mode else [{"brand": b, "platform": p} for b, p, _ in planned if (b, p) not in reached]
     if missed:
         report["not_reached"] = missed
@@ -1040,9 +1049,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     not_filed = [e for e in report["errors"] if str(e).startswith("insert")]
     if not_filed:
         _gh_error("Complaints not filed to the sheet",
-                  f"{len(not_filed)} filing failure(s), first: {not_filed[0]}. The records are in "
-                  f"payload_failed.json in this run's artefact; check the Apps Script deployment "
-                  f"(Deploy > Manage deployments) and run again.")
+                  f"{len(not_filed)} filing failure(s), first: {not_filed[0]}. Nothing is lost: these posts were "
+                  f"not marked as reviewed, so the next run judges and files them again. Check the Apps Script "
+                  f"deployment (Deploy > Manage deployments) and run again.")
         return 1
     if session_lost:
         for plat, why in session_lost.items():
@@ -1108,8 +1117,9 @@ def sweep_status_updates(report: dict, brands: List[dict]) -> List[dict]:
         if t.get("truncated") and not opened:
             continue                    # the run budget ended before anything of this account was judged
         note = err.split(" — ")[0][:120]
-        if not note and key in renamed:
-            note = str(renamed[key].get("note") or "")[:160]
+        if key in renamed:
+            # The Targets panel is the only place that names the handle to correct: the run log is public.
+            note = "; ".join(x for x in (str(renamed[key].get("note") or ""), note) if x)[:160]
         if not note and t.get("reader") == "apify":
             note = "read through Apify"
         if not note and t.get("public"):
@@ -1290,7 +1300,8 @@ def resolve_targets(cfg: dict, mode: str, client: Optional[AppsScriptClient], re
         log.warning("Targets tab has no active rows; using config.yaml")
         report["targets_source"] = "config.yaml (sheet empty)"
         return cfg["brands"]
-    log.info("targets from sheet: %s", ", ".join(b["name"] for b in brands))
+    log.info("targets from sheet: %s", f"{len(brands)} row(s)" if public_log.is_public()
+             else ", ".join(b["name"] for b in brands))
     report["targets_source"] = "sheet"
     return brands
 
@@ -1312,10 +1323,19 @@ def _write_report(run_dir: str, report: dict) -> None:
     log.info("report: %s", path)
 
 
-def _print_summary(report: dict) -> None:
+def _print_summary(report: dict, detail: Optional[bool] = None) -> None:
+    """
+    The end of the log. On a GitHub runner the log is public, so it carries counts and never an account name, a post
+    link beside a verdict, or a reviewer's reason. Each finding is in the sheet (Complaints, Held, Reviewed), and the
+    account a line is about is named in the Targets panel. A local run prints the detail as well.
+    The table rows are read by tools/platform_status.py: keep "  <who>  <platform>  posts=N  ok|PARTIAL|ERR ...".
+    """
+    if detail is None:
+        detail = not public_log.is_public()
+    who = str if detail else public_log.alias
     print("\n=== KKM scraper run summary ===")
     for t in report["targets"]:
-        print(f"  {t['brand']:<16} {t['platform']:<10} posts={t['posts']:<3} {('ERR ' + t['error']) if t['error'] else ('PARTIAL - run budget ended mid-profile' if t.get('truncated') else 'ok')}")
+        print(f"  {who(t['brand']):<16} {t['platform']:<10} posts={t['posts']:<3} {('ERR ' + t['error']) if t['error'] else ('PARTIAL - run budget ended mid-profile' if t.get('truncated') else 'ok')}")
     flagged_n = len(report.get("flagged") or [])
     print(f"  pushed: {len(report['pushed'])}   skipped: {len(report['skipped'])}   "
           f"flagged: {flagged_n}   errors: {len(report['errors'])}")
@@ -1330,16 +1350,24 @@ def _print_summary(report: dict) -> None:
             by[p["brand"]] = by.get(p["brand"], 0) + 1
         print(f"\n  !!! REVIEWER FAILED on {len(rf)} post(s) - NOT judged, NOT filed, NOT in the ledger;"
               f" the next run reviews them again:")
-        print("      " + ", ".join(f"{b} x{n}" for b, n in sorted(by.items(), key=lambda x: -x[1])))
+        print("      " + ", ".join(f"{who(b)} x{n}" for b, n in sorted(by.items(), key=lambda x: -x[1])))
         print(f"      first cause: {rf[0]['why']}\n")
         print(f"::warning title=Reviewer failed::{len(rf)} post(s) were not judged because the reviewer gave no usable answer")
-    for p in report["pushed"]:
+    if not detail:
+        kinds: Dict[str, int] = {}
+        for p in list(report["pushed"]) + list(report.get("flagged") or []) + list(report["skipped"]):
+            if p.get("verdict"):
+                kinds[p["verdict"]] = kinds.get(p["verdict"], 0) + 1
+        if kinds:
+            print("  judged: " + ", ".join(f"{k} {n}" for k, n in sorted(kinds.items())))
+        print("  Findings are in the dashboard (Complaints, To check); this log names no account and no post.")
+    for p in report["pushed"] if detail else []:
         print(f"    → PUSH {p['verdict']} ({p['confidence']}) {p['type']}  {p['url']}")
-    for p in report.get("flagged") or []:
+    for p in (report.get("flagged") or []) if detail else []:
         print(f"    ⚠ HOLD {p['verdict']} ({p['confidence']}) {p['type']} — {p['why']}  {p['url']}")
         if p.get("reason"):
             print(f"        {p['reason'].replace(chr(10), ' ')[:500]}")
-    for p in report["skipped"]:
+    for p in report["skipped"] if detail else []:
         if p.get("verdict"):
             why = f" — {p['why']}" if p.get("why") else ""
             print(f"    · skip {p['verdict']} ({p.get('confidence')}) {p.get('type') or '-'} [{p.get('reviewer')}]{why}  {p['url']}")
@@ -1358,23 +1386,29 @@ def _print_summary(report: dict) -> None:
         if rows:
             print(f"  raw agreement {100.0 * len(agreed) / len(rows):.0f}%  "
                   f"(agreement on compliant posts is cheap; the splits below are what matters)")
-        for r in split:
+        for r in split if detail else []:
             print(f"    ! SPLIT  {r['brand']} / {r['platform']}  {r['url']}")
             for side in ("a", "b"):
                 d = r[side]
                 print(f"        {d['reviewer']}: {d['verdict']} ({d['confidence']}) {d['type'] or '-'}")
                 if d.get("reason"):
                     print(f"            {d['reason'].replace(chr(10), ' ')[:300]}")
-        for r in agreed:
+        for r in agreed if detail else []:
             d = r["a"]
             print(f"    = agree  {d['verdict']} ({d['confidence']} / {r['b']['confidence']})  {r['url']}")
         print("  Adjudicate the splits yourself — the reviewers do not settle each other.")
+        if not detail:
+            print("  The splits are printed only by a run on your own computer (GUIDE section 5): this log is public.")
     if report.get("handle_checks"):
         checks = report["handle_checks"]
         print(f"\n  --- handles to check in the Targets tab ({len(checks)}) ---")
         print("  A handle the sheet has wrong costs that target every run, so it is reported here")
         print("  rather than left in the log. Nothing is changed for you: the sheet is yours.")
-        for c in checks:
+        if not detail:
+            renamed = sum(1 for c in checks if c["kind"] == "renamed")
+            print(f"  {renamed} renamed, {len(checks) - renamed} drift. The account and the handle to use are in the Targets")
+            print("  panel, in that account's last-sweep note.")
+        for c in checks if detail else []:
             mark = "RENAMED" if c["kind"] == "renamed" else "drift  "
             print(f"    {mark}  {c['brand']:<24}{c['platform']:<11}{c['note']}")
     if report.get("not_reached"):
@@ -1382,7 +1416,7 @@ def _print_summary(report: dict) -> None:
         print(f"\n  --- not reached this run ({len(missed)}) ---")
         print("  The run stopped on its time budget before these. Run again to pick them up;")
         print("  with the Reviewed ledger deployed, what was already done is skipped.")
-        for m in missed:
+        for m in missed if detail else []:
             print(f"    · {m['brand']:<24} {m['platform']}")
     if report.get("insert"):
         print(f"  sheet insert: {report['insert'].get('inserted')} new, {len(report['insert'].get('duplicates', []))} duplicate(s)")

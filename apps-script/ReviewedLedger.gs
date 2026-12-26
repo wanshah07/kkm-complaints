@@ -69,7 +69,7 @@ function markSeen_(entries) {
                e.confidence === undefined || e.confidence === null ? '' : e.confidence,
                e.reviewer || '', now]);
   });
-  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, REVIEWED_HEADERS.length).setValues(rows);
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, REVIEWED_HEADERS.length).setValues(sanitizeRowsForSheet_(rows));
   return { ok: true, added: rows.length };
 }
 

@@ -1743,7 +1743,7 @@ class Scraper:
                 post.notes.append("picture: the post's public embed (a carousel shows its first picture only)")
                 return
         except Exception as e:  # noqa: BLE001 - fall through to the picture Apify returned
-            log.info("[%s/Instagram] embed picture of %s failed (%s)", brand, ap.code, type(e).__name__)
+            log.info("[%s/Instagram] embed picture of one post failed (%s)", brand, type(e).__name__)
         finally:
             try:
                 pg.close()
@@ -2038,8 +2038,8 @@ class Scraper:
                         post.errors.append(f"different account: post is by @{owner}, not @{handle} — not reviewed")
                         post.not_owned = True
                         return post
-                    log.info("[%s/%s] page shows the display name %r, not a handle; reviewing anyway",
-                             brand, platform, owner)
+                    log.info("[%s/%s] page shows a display name, not a handle; reviewing anyway",
+                             brand, platform)
                 elif not owner:
                     log.info("[%s/%s] could not read the post owner off the page; reviewing anyway", brand, platform)
             if platform == "TikTok":

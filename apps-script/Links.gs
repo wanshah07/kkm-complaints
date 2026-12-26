@@ -139,7 +139,7 @@ function linksAdd_(urls, note) {
     });
     if (add.length) {
       var start = Math.max(sh.getLastRow(), 1) + 1;
-      sh.getRange(start, 1, add.length, 7).setValues(add);
+      sh.getRange(start, 1, add.length, 7).setValues(sanitizeRowsForSheet_(add));
     }
     return out;
   });
@@ -209,9 +209,9 @@ function linksUpdate_(updates) {
       if (/^running/.test(status) && !/^running \d/.test(status)) {
         status = 'running ' + new Date().toISOString().replace(/\.\d+Z$/, 'Z');
       }
-      sh.getRange(o.row, 3, 1, 3).setValues([[status, run, result]]);
+      sh.getRange(o.row, 3, 1, 3).setValues([sanitizeRowForSheet_([status, run, result])]);
       sh.getRange(o.row, 7).setValue(nowIso_());
-      if (u.held != null) sh.getRange(o.row, 8).setValue(String(u.held));
+      if (u.held != null) sh.getRange(o.row, 8).setValue(sanitizeForSheet_(String(u.held)));
       n++;
     });
     return { ok: true, updated: n, missing: missing };

@@ -34,7 +34,7 @@ global.SpreadsheetApp = { getActiveSpreadsheet: () => ({ getSheetByName: n => bo
 global.withLock_ = fn => fn();
 for (const v of ['TARGET_SHEET_NAME', 'TARGET_FIXED_HEAD', 'TARGET_FIXED_TAIL', 'TARGET_META_COLUMNS', 'DEFAULT_TARGET_PLATFORMS', 'OWN_BRANDS']) vm.runInThisContext(grabVar(v));
 global.DEFAULT_TARGETS = [];
-for (const f of ['ensureTargets_', 'sanitizeHandle_', 'targets_', 'isWebLink_']) vm.runInThisContext(grabFn(f));
+for (const f of ['ensureTargets_', 'sanitizeHandle_', 'targets_', 'isWebLink_', 'sanitizeForSheet_', 'sanitizeRowForSheet_']) vm.runInThisContext(grabFn(f));
 vm.runInThisContext(fs.readFileSync(path.join(REPO, 'apps-script/Targets.gs'), 'utf8'));
 
 let bad = 0; const check = (n, c, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  -> ' + JSON.stringify(x))); if (!c) bad++; };

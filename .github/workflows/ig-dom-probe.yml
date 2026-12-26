@@ -38,11 +38,4 @@ jobs:
           python tools/ig_dom_probe.py "${ARR[@]}"
           echo; echo "=== the scraper's own screenshot function ==="
           python tools/ig_shot_test.py "${ARR[@]}"
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ig-dom-probe-${{ github.run_id }}
-          path: probe_out/
-          retention-days: 7
-          if-no-files-found: ignore
+      # No files are kept from this run. Run the tool on a computer to keep its files.

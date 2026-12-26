@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
+from public_log import unseal
 from scraper import Post, Scraper, TargetResult, _pace, canonical_url, clean_post_url, env_str
 
 log = logging.getLogger("kkm.tiktok")
@@ -70,7 +71,7 @@ def link_meta() -> Dict[str, dict]:
     name instead of the bare handle, and the reviewer is told the row's own Type and product hints instead of
     treating a brand's own page as a person promoting something.
     """
-    raw = (os.environ.get("TIKTOK_LINK_META") or "").strip()
+    raw = unseal(os.environ.get("TIKTOK_LINK_META") or "")
     if not raw:
         return {}
     try:

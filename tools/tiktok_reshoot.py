@@ -23,6 +23,7 @@ import yaml  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 from scraper import Post, Scraper, _is_login_wall, _is_unavailable, _pace  # noqa: E402
 from uploader import AppsScriptClient, compress_screenshot  # noqa: E402
+import public_log  # noqa: E402
 
 OWN = ("lumixpert", "facerinna", "facerina", "bodibreze", "nextprime", "valorith")
 VIDEO = re.compile(r"^https://www\.tiktok\.com/@[A-Za-z0-9._]+/(?:video|photo)/\d{10,}$")
@@ -81,6 +82,7 @@ def main() -> int:
     ap.add_argument("--ids", required=True)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+    public_log.install()      # masks the picture's link: anyone who has it can open it
     ids, later = split_ids(args.ids)
     if later:
         print(f"::warning::{len(later)} ID(s) over the {MAX_IDS} a run takes were not done: {', '.join(later)}")

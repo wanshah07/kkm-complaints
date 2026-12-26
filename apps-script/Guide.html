@@ -49,7 +49,7 @@
 <tr><td>Change which Claude model reviews</td><td>GitHub variable</td><td><a href="#sec5">5. Tuning the review</a></td></tr>
 <tr><td>Skip a Friday, or change the time</td><td><code>.github/workflows/scraper.yml</code></td><td><a href="#sec6">6. The schedule</a></td></tr>
 <tr><td>Run it right now</td><td>GitHub Actions</td><td><a href="#sec7">7. Running on demand</a></td></tr>
-<tr><td>Work out why nothing was found</td><td>Run log + artefact</td><td><a href="#sec8">8. Troubleshooting</a></td></tr>
+<tr><td>Work out why nothing was found</td><td>Run log + Targets panel</td><td><a href="#sec8">8. Troubleshooting</a></td></tr>
 </tbody>
 </table>
 
@@ -129,7 +129,7 @@
 </table>
 <p>Easiest: open the profile in your browser, copy the address bar, paste the whole thing into the cell. <code>sanitizeHandle_()</code> in <code>Code.gs</code> strips the domain, the <code>@</code>, the query string (<code>?hl=en</code>), and stray path segments (e.g. Instagram's <code>/popular/&hellip;</code> prefix) down to just the handle, before the scraper ever sees it. A handle with spaces in it is still a display name and will fail: Facebook's page <em>QV Skincare Malaysia</em> might live at <code>facebook.com/QVSkincareMY</code>, and only the URL tells you which.</p>
 <p>If the URL shows a long number instead of a name, that numeric ID works too, paste it as the handle (or the full URL containing it).</p>
-<p><strong>A wrong handle is not silent.</strong> The run log says <code>no post links found &mdash; profile not available (handle wrong or region-blocked)</code> and saves a screenshot of what it saw into the run artefact.</p>
+<p><strong>A wrong handle is not silent.</strong> The run log says <code>no post links found &mdash; profile not available (handle wrong or region-blocked)</code>, with a number instead of the account's name because the log is public; the Targets panel names the account.</p>
 
 <h3 id="sec2b">Adding a new brand and taking it live &mdash; the whole flow</h3>
 <ol>
@@ -217,7 +217,7 @@
 <p>No code change, takes effect on the next run. Delete the variable to fall back to the default. Figures assume no cache hit; a warm cache roughly halves the input side.</p>
 
 <h3>Knowing what it actually cost</h3>
-<p>Every run ends with a <strong>reviewer spend</strong> block in the log and a <code>spend</code> object in <code>run_report.json</code>:</p>
+<p>Every run ends with a <strong>reviewer spend</strong> block in the log:</p>
 <pre><code>  --- reviewer spend ---
   calls         6   (claude-haiku-4-5x6)
   input tokens  4,100   (+41,000 cached read, 8,200 cache write)
@@ -236,7 +236,7 @@
 <li><strong>Time</strong>: <code>cron: '30 15 * * 5'</code> is UTC, which is Friday 23:30 MYT. GitHub only accepts UTC, so subtract 8 hours from the Malaysian time you want.</li>
 <li><strong>One run at a time</strong>: a scheduled run and a manual run never overlap. One that starts while another is going waits for it, so the sheet is never written by two runs at once.</li>
 <li><strong>Skip a week</strong>: GitHub &rarr; Actions &rarr; <em>KKM complaint scraper</em> &rarr; &hellip; &rarr; Disable workflow, and Enable it again afterwards. Manual runs need it enabled too.</li>
-<li><strong>If it fails</strong>: the run page shows a red error. <em>Apps Script unreachable</em> means the /exec URL is not answering with data, usually a stale deployment: Deploy &rarr; Manage deployments &rarr; New version. <em>Complaints not filed</em> means findings were made but did not reach the sheet; they are kept in the run's artefact and the next run tries them again.</li>
+<li><strong>If it fails</strong>: the run page shows a red error. <em>Apps Script unreachable</em> means the /exec URL is not answering with data, usually a stale deployment: Deploy &rarr; Manage deployments &rarr; New version. <em>Complaints not filed</em> means findings were made but did not reach the sheet; those posts are not marked as reviewed, so the next run judges and files them again.</li>
 <li><strong>Dormancy</strong>: GitHub pauses schedules in a repository with no commits for 60 days. Any push, or one manual run, re-arms it.</li>
 </ul>
 
@@ -247,7 +247,7 @@
 <table>
 <thead><tr><th>Input</th><th>Use</th></tr></thead>
 <tbody>
-<tr><td><code>dry_run</code></td><td>Tick to scrape and review but write nothing to the sheet. Results appear in the log and artefact.</td></tr>
+<tr><td><code>dry_run</code></td><td>Tick to scrape and review but write nothing to the sheet. The log gives counts only; to read the verdicts, do the dry run on your own computer.</td></tr>
 <tr><td><code>brand</code></td><td>One brand only, exact name from the <code>Targets</code> tab</td></tr>
 <tr><td><code>platform</code></td><td><code>Instagram</code>, <code>Facebook</code> or <code>Threads</code></td></tr>
 </tbody>
@@ -258,7 +258,7 @@
 <hr>
 
 <h2 id="sec8">8. Troubleshooting</h2>
-<p>Open the run: GitHub &rarr; <strong>Actions</strong> &rarr; click the run. The summary at the end of the <em>Run scraper</em> step lists every brand and platform. The <strong>Artifacts</strong> section holds the full report, screenshots, and a picture of any profile that came back empty.</p>
+<p>Open the run: GitHub &rarr; <strong>Actions</strong> &rarr; click the run. The summary at the end of the <em>Run scraper</em> step has one line per account and platform, then the counts. The log is public, so it names no account and no post, and a run uploads nothing. Findings are in the dashboard, held posts in To check, and each account's last result in the Targets panel. A run on your own computer prints everything and keeps its report and screenshots.</p>
 <table>
 <thead><tr><th>Log says</th><th>Cause</th><th>Fix</th></tr></thead>
 <tbody>
