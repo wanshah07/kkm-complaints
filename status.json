@@ -1,5 +1,5 @@
 {
- "checked_at": "2027-01-01T15:02:36Z",
+ "checked_at": "2027-01-01T18:44:46Z",
  "platforms": [
   {
    "key": "instagram",
@@ -7,7 +7,7 @@
    "state": "live",
    "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
    "links": 6,
-   "at": "2027-01-01T15:02:47Z"
+   "at": "2027-01-01T18:44:58Z"
   },
   {
    "key": "facebook",
@@ -15,7 +15,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 4 advertisement(s) listed for the test page.",
    "links": 4,
-   "at": "2027-01-01T15:03:10Z"
+   "at": "2027-01-01T18:45:38Z"
   },
   {
    "key": "threads",
@@ -23,7 +23,7 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2027-01-01T15:04:26Z"
+   "at": "2027-01-01T18:46:58Z"
   },
   {
    "key": "tiktok",
@@ -38,23 +38,23 @@
    "label": "TikTok accounts",
    "links": null,
    "state": "live",
-   "at": "2027-01-01T10:26:43Z",
-   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2027-01-01 18:26 MYT). Only an account's ten newest are visible at a time."
+   "at": "2027-01-01T18:43:27Z",
+   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2027-01-02 02:43 MYT). Only an account's ten newest are visible at a time."
   },
   {
    "key": "apify",
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2027-01-01T15:04:27Z",
+   "at": "2027-01-01T18:46:58Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (3.04 of 5.00 USD used this month). Playwright is only the fallback."
   }
  ],
  "notes": [],
  "session_days_left": {
-  "instagram": 328.6,
+  "instagram": 328.5,
   "facebook": null,
-  "threads": 328.6
+  "threads": 328.5
  },
  "last_sweep": {
   "conclusion": "success",
