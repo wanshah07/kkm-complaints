@@ -1,5 +1,5 @@
 {
- "checked_at": "2027-01-02T09:58:45Z",
+ "checked_at": "2027-01-02T13:50:44Z",
  "platforms": [
   {
    "key": "instagram",
@@ -7,7 +7,7 @@
    "state": "live",
    "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
    "links": 6,
-   "at": "2027-01-02T09:59:00Z"
+   "at": "2027-01-02T13:50:55Z"
   },
   {
    "key": "facebook",
@@ -15,7 +15,7 @@
    "state": "live",
    "detail": "Read through Meta's Ad Library, which needs no login: 4 advertisement(s) listed for the test page.",
    "links": 4,
-   "at": "2027-01-02T09:59:23Z"
+   "at": "2027-01-02T13:51:18Z"
   },
   {
    "key": "threads",
@@ -23,7 +23,7 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2027-01-02T10:00:47Z"
+   "at": "2027-01-02T13:52:34Z"
   },
   {
    "key": "tiktok",
@@ -46,15 +46,15 @@
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2027-01-02T10:00:48Z",
+   "at": "2027-01-02T13:52:34Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (3.26 of 5.00 USD used this month). Playwright is only the fallback."
   }
  ],
  "notes": [],
  "session_days_left": {
-  "instagram": 327.8,
+  "instagram": 327.7,
   "facebook": null,
-  "threads": 327.8
+  "threads": 327.7
  },
  "last_sweep": {
   "conclusion": "success",
