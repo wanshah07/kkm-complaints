@@ -636,12 +636,14 @@ GitHub were refused from 27 Dec 2026 and nothing was reviewed for a week. The ke
 | What goes wrong | What happens to that reviewer |
 |---|---|
 | Key refused, out of credit, model gone | The next one answers; this one is left out for the rest of the run |
-| Rate limited, too slow, provider error | The next one answers; this one is tried again after 5 minutes |
+| Rate limited | The next one answers; this one is tried again after 1 minute (or the time the service asks for), longer if it repeats, 5 at most |
+| Too slow, provider error | The next one answers; this one is tried again after 5 minutes |
 | An answer that is not a usable verdict | The next one answers this post; after 3 in a row it rests for 5 minutes |
 | The model does not accept the reasoning setting | It is asked again without it, and **Test** says so |
 
 If nobody on the list answers, the scraper tries the keys saved in GitHub (next section), exactly as before. If those fail too, the post is not filed and not
-marked as seen, so a later run reviews it. The `reviewer=` tag in Remarks starts with the name of the reviewer that answered (`Backup:gpt-4.1`).
+marked as seen, so a later run reviews it. When a reviewer is only rate limited and nobody else can answer, the run waits for it first, for up to 30 minutes in
+total (`run.review_wait_minutes`; 10 in the TikTok runs). Free models have low limits, so a big sweep on one is slower, not incomplete. The `reviewer=` tag in Remarks starts with the name of the reviewer that answered (`Backup:gpt-4.1`).
 
 **Keys.** They are stored in the Apps Script's properties. The page only ever gets the last four characters; only the scraper's token can read a key, and a key
 is masked in the run log, which is public. A saved key is never sent to a new web address: change the address and the panel asks for the key again.

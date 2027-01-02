@@ -87,8 +87,8 @@ class Board:
         self.off_until: Dict[str, float] = {}
         self.why: Dict[str, str] = {}
 
-    def mark(self, key: str, kind: str, why: str) -> None:
-        secs = PERMANENT_SECONDS if kind == "permanent" else TRANSIENT_SECONDS
+    def mark(self, key: str, kind: str, why: str, secs: Optional[float] = None) -> None:
+        secs = secs or (PERMANENT_SECONDS if kind == "permanent" else TRANSIENT_SECONDS)
         self.off_until[key] = self.clock() + secs
         self.why[key] = why[:160]
 

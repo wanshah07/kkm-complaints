@@ -60,6 +60,10 @@ run:
   # timed out all three in-flight calls together through all three request shapes (REVIEWER FAILED x3, the trip-wire's rule b).
   # Set to 3 AGAIN on 9 Oct 2026 16:10 UTC on Wan's word ("back to 3"), knowing a stall costs 3 posts, which a one-account retry fixes.
   review_concurrency: 3
+  # When every AI reviewer on the Admin list is used up and one of them is only rate limited, wait for it instead of
+  # giving the post up, for at most this many minutes in one run (TikTok runs: 10). 0 = never wait. 2 Jan 2027: a free
+  # model allowed about 16 reviews a minute, and 139 opened posts were given up in one second.
+  review_wait_minutes: 30
   screenshot_max_width: 1200      # px, before JPEG compression
   screenshot_jpeg_quality: 80
   headless: true
