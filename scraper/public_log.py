@@ -60,6 +60,22 @@ def alias(name) -> str:
     return _alias_of[key]
 
 
+_secrets: List[str] = []
+
+
+def register_secret(value) -> None:
+    """A key that must never be printed, in any shape of line, on a runner or a computer."""
+    v = str(value or "").strip()
+    if len(v) >= 8 and v not in _secrets:
+        _secrets.append(v)
+
+
+def scrub(text: str) -> str:
+    for v in _secrets:
+        text = text.replace(v, "***")
+    return text
+
+
 def register(name, *handles) -> str:
     """An account the run knows about. Its handles share the number of its name."""
     global _names_re
@@ -96,6 +112,7 @@ def _pattern():
 def redact(text: str) -> str:
     if not text:
         return text
+    text = scrub(text)
     text = _URL.sub(lambda m: m.group(0) if _KEEP_URL.match(m.group(0)) else "[link]", text)
     text = _BARE.sub("[link]", text)
     text = _PICTURE.sub("[picture]", text)

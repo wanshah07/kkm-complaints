@@ -247,6 +247,22 @@ def vision(prompt, path):
     content = [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}]
     errs = []
     from openai import OpenAI
+    import reviewers
+    from public_log import scrub
+
+    def one(client, model):
+        r = client.chat.completions.create(model=model, messages=[{"role": "user", "content": content}],
+                                           response_format={"type": "json_object"}, temperature=0, timeout=90)
+        return r.choices[0].message.content or ""
+
+    # The Admin panel's list first (its OpenAI-compatible entries), then the keys saved in GitHub.
+    for r in reviewers.active():
+        if r.kind != "openai":
+            continue
+        try:
+            return one(OpenAI(api_key=r.key, base_url=r.base_url or None, max_retries=1), r.model)
+        except Exception as e:  # noqa: BLE001 - try the next reviewer
+            errs.append(scrub(f"{r.name}: {reviewers.why_down(e)[1]}"))
     for alt in (False, True):
         pre = "OPENAI_ALT_" if alt else "OPENAI_"
         base = evaluator.env_str(pre + "BASE_URL")
@@ -258,9 +274,7 @@ def vision(prompt, path):
         models = model_fallback.chain(primary, evaluator.env_str(pre + "MODEL_FALLBACKS"))
 
         def call(model, client=client):
-            r = client.chat.completions.create(model=model, messages=[{"role": "user", "content": content}],
-                                               response_format={"type": "json_object"}, temperature=0, timeout=90)
-            return r.choices[0].message.content or ""
+            return one(client, model)
         try:
             return model_fallback.run("openai-alt" if alt else f"openai@{base or 'default'}", models, call)
         except Exception as e:  # noqa: BLE001 - try the other gateway
@@ -317,7 +331,11 @@ def main():
         cols.append(t["date_notif"].to_pylist())
     entries, idx = nm.build_index(zip(*cols))
 
-    rows = [r for r in load_rows(AppsScriptClient()) if is_candidate_row(r)]
+    backend = AppsScriptClient()
+    if a.mode == "read":
+        import reviewers
+        reviewers.load(backend)
+    rows = [r for r in load_rows(backend) if is_candidate_row(r)]
     pool = []
     for r in rows:
         row = {"id": r["ID"], "date": r.get("Date", ""), "brand": r.get("Brand", ""), "plat": r.get("Platform", ""),

@@ -618,38 +618,53 @@
 <!-- Manual entry modal -->
 <div id="adminModal" class="fixed inset-0 z-50 hidden">
   <div class="absolute inset-0 bg-slate-900/40" data-aclose></div>
-  <div class="sheet absolute inset-x-0 top-0 sm:top-6 mx-auto max-w-xl bg-white rounded-none sm:rounded-2xl shadow-2xl overflow-y-auto">
+  <div class="sheet absolute inset-x-0 top-0 sm:top-6 mx-auto max-w-2xl bg-white rounded-none sm:rounded-2xl shadow-2xl overflow-y-auto">
     <div class="px-4 sm:px-5 py-4 border-b border-slate-200 flex items-center gap-3" style="padding-top:calc(1rem + var(--sa-top))">
       <div class="min-w-0">
-        <h2 class="font-semibold">Admin · Reviewer</h2>
-        <p class="text-xs text-slate-500">The API key and model behind <b>Draft for NPRA</b> on this dashboard.</p>
+        <h2 class="font-semibold">Admin · AI reviewers</h2>
+        <p class="text-xs text-slate-500">Number 1 is asked first. If it can't answer, the next one is.</p>
       </div>
       <button data-aclose aria-label="Close" class="tap ml-auto shrink-0 rounded-lg border border-slate-300 px-3 text-sm hover:bg-slate-50">✕</button>
     </div>
     <div class="p-4 sm:p-5 space-y-4 text-sm">
-      <div id="aStatus" class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">Loading…</div>
-      <label class="block">
-        <span class="text-xs font-semibold text-slate-600">API key</span>
-        <input id="aKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a new key to replace the saved one" class="mt-1 w-full rounded-lg border border-slate-300 text-sm py-2 px-3 font-mono">
-        <span class="text-[11px] text-slate-500">Left blank, the saved key is kept. The key is never shown again after saving, only its last four characters.</span>
-      </label>
-      <label class="block">
-        <span class="text-xs font-semibold text-slate-600">Model</span>
-        <input id="aModel" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-v4-pro" class="mt-1 w-full rounded-lg border border-slate-300 text-sm py-2 px-3 font-mono">
-        <span class="text-[11px] text-slate-500">Exactly as the gateway names it. Blank = deepseek-v4-pro.</span>
-      </label>
-      <label class="block">
-        <span class="text-xs font-semibold text-slate-600">Gateway base URL</span>
-        <input id="aBase" type="text" autocomplete="off" spellcheck="false" placeholder="https://rootsys.cloud/v1" class="mt-1 w-full rounded-lg border border-slate-300 text-sm py-2 px-3 font-mono">
-        <span class="text-[11px] text-slate-500">Must be https. Blank = https://rootsys.cloud/v1.</span>
-      </label>
-      <div class="flex flex-wrap items-center gap-2">
-        <button id="aSave" class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800">Save</button>
-        <button id="aTest" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">Test the saved settings</button>
-        <button id="aClear" class="ml-auto rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-medium text-rose-700 hover:bg-slate-50">Remove key</button>
-      </div>
-      <div id="aMsg" class="text-xs text-slate-700 min-h-[1rem]"></div>
-      <p class="text-[11px] text-slate-500 border-t border-slate-200 pt-3">This panel sets the reviewer for <b>manual entries</b> on the dashboard. The Friday scraper runs on GitHub and reads its own key and model from that repository's settings (secret <code>OPENAI_API_KEY</code>, variable <code>OPENAI_MODEL</code>), so change those there too if you switch provider. The key travels from this page to the Apps Script over HTTPS and is stored in its Script properties.</p>
+      <div id="aNote" class="hidden rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700"></div>
+      <div id="aList" class="space-y-2"></div>
+      <button id="aAdd" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">+ Add AI key</button>
+      <form id="aForm" class="hidden rounded-lg border border-slate-300 p-3 sm:p-4 space-y-3" autocomplete="off">
+        <h3 id="aFormTitle" class="font-semibold"></h3>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="block"><span class="text-xs font-semibold text-slate-600">Name</span>
+            <input id="aName" type="text" maxlength="40" placeholder="Main" class="mt-1 w-full rounded-lg border border-slate-300 text-sm py-2 px-3"></label>
+          <label class="block"><span class="text-xs font-semibold text-slate-600">Provider</span>
+            <select id="aKind" class="mt-1 w-full rounded-lg border border-slate-300 text-sm py-2 px-3">
+              <option value="openai">OpenAI or any gateway</option>
+              <option value="anthropic">Claude (Anthropic)</option></select></label>
+        </div>
+        <label class="block"><span class="text-xs font-semibold text-slate-600">API key</span>
+          <input id="aKey" type="password" autocomplete="new-password" spellcheck="false" class="mt-1 w-full rounded-lg border border-slate-300 text-sm py-2 px-3 font-mono">
+          <span id="aKeyHelp" class="text-[11px] text-slate-500"></span></label>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="block"><span class="text-xs font-semibold text-slate-600">Model</span>
+            <input id="aModel" type="text" spellcheck="false" autocapitalize="off" class="mt-1 w-full rounded-lg border border-slate-300 text-sm py-2 px-3 font-mono">
+            <span class="text-[11px] text-slate-500">Exactly as the provider names it. Choose one that can read pictures.</span></label>
+          <label class="block"><span class="text-xs font-semibold text-slate-600">Reasoning</span>
+            <select id="aReason" class="mt-1 w-full rounded-lg border border-slate-300 text-sm py-2 px-3">
+              <option value="default">Default (the provider decides)</option><option value="off">Off</option><option value="low">Low</option>
+              <option value="medium">Medium</option><option value="high">High</option></select>
+            <span class="text-[11px] text-slate-500">Higher is slower and costs more per post.</span></label>
+        </div>
+        <label class="block"><span class="text-xs font-semibold text-slate-600">Web address</span>
+          <input id="aBase" type="text" inputmode="url" spellcheck="false" autocapitalize="off" class="mt-1 w-full rounded-lg border border-slate-300 text-sm py-2 px-3 font-mono">
+          <span id="aBaseHelp" class="text-[11px] text-slate-500"></span></label>
+        <label class="flex items-center gap-2"><input id="aOn" type="checkbox" class="rounded border-slate-300"> <span>Use this reviewer</span></label>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="aSave" type="submit" class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800">Save and test</button>
+          <button id="aCancel" type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">Cancel</button>
+          <button id="aRemove" type="button" class="ml-auto rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-medium text-rose-700 hover:bg-slate-50">Remove</button>
+        </div>
+      </form>
+      <div id="aMsg" role="status" class="text-xs text-slate-700 min-h-[1rem]"></div>
+      <p class="text-[11px] text-slate-500 border-t border-slate-200 pt-3">The scraper and <b>Draft for NPRA</b> both use this list. If nobody on it answers, the scraper tries the keys saved in GitHub, and a post no AI could review is kept for a later run. A saved key is never shown again, only its last four characters.</p>
     </div>
   </div>
 </div>
@@ -823,10 +838,12 @@ function rpc(fn, ...a) {
     case 'apiCreateManual':     return api('insert_manual', { record: a[0] });
     case 'apiUploadScreenshot': return api('upload_screenshot', { base64: a[0], mime: a[1], filename: a[2] });
     case 'apiSetKkmFormUrl':    return api('set_form_url', { url: a[0] });
-    case 'apiDraftReview':      return api('draft_review', a[0] || {}).then(d => d.draft);
-    case 'apiReviewerGet':      return api('get_reviewer_settings');
-    case 'apiReviewerSet':      return api('set_reviewer_settings', a[0] || {});
-    case 'apiReviewerTest':     return api('test_reviewer', {}, 60000);
+    case 'apiDraftReview':      return api('draft_review', a[0] || {}, 330000).then(d => d.draft);
+    case 'apiReviewers':        return api('reviewers');
+    case 'apiReviewerSave':     return api('reviewer_save', a[0] || {});
+    case 'apiReviewerMove':     return api('reviewer_move', { id: a[0], by: a[1] });
+    case 'apiReviewerRemove':   return api('reviewer_remove', { id: a[0] });
+    case 'apiReviewerTest':     return api('test_reviewer', { id: a[0] }, 120000);
     default: return Promise.reject(new Error('Unknown call ' + fn));
   }
 }
@@ -2204,47 +2221,95 @@ function linkState(st) {
   return ['skip', st];
 }
 // ---------------------------------------------------------------------------
-// Admin · reviewer (API key + model for Draft for NPRA). The key is write-only:
-// the backend answers with whether one is set and its last four characters.
+// Admin · AI reviewers (Wan, 2 Jan 2027): several keys in order, each with a model and a reasoning level. Keys are
+// write-only: the backend answers with the last four characters. The first one is asked, the rest are the fallback.
 // ---------------------------------------------------------------------------
-function adminStatus(d) {
-  const prov = d.activeProvider === 'gateway' ? 'Gateway key saved' + (d.keyHint ? ' (ends …' + esc(d.keyHint) + ')' : '')
-             : d.activeProvider === 'anthropic' ? 'No gateway key; falling back to the old Anthropic key'
-             : '<b class="text-rose-700">No key saved</b>, Draft for NPRA will not run';
-  $('aStatus').innerHTML = prov + ' · model <span class="font-mono">' + esc(d.model) + '</span> · <span class="font-mono">' + esc(d.baseUrl) + '</span>';
-  $('aModel').value = d.model || ''; $('aBase').value = d.baseUrl || '';
-  $('aKey').value = ''; $('aClear').disabled = !d.keySet; $('aTest').disabled = !d.keySet;
+let aiList = [], aiEdit = null, aiBusy = false;
+const AI_LEVEL = { default: 'Default', off: 'Off', low: 'Low', medium: 'Medium', high: 'High' };
+function aiState(r) {
+  if (!r.on) return ['bg-slate-300', 'Switched off'];
+  if (!r.keySet) return ['bg-rose-500', 'No key saved'];
+  if (!r.state) return ['bg-slate-300', 'Not tested yet'];
+  const when = r.state.at ? ' · ' + new Date(r.state.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const why = String(r.state.why || 'did not answer');
+  return r.state.ok ? ['bg-emerald-500', 'Working' + when] : ['bg-rose-500', why[0].toUpperCase() + why.slice(1) + when];
 }
-async function showAdmin(open) {
-  $('adminModal').classList.toggle('hidden', !open);
-  if (!open) { $('aKey').value = ''; return; }
-  $('aMsg').textContent = ''; $('aStatus').textContent = 'Loading…';
-  try { adminStatus(await rpc('apiReviewerGet')); }
-  catch (e) { $('aStatus').textContent = ''; $('aMsg').textContent = e.message; }
+function renderAi(d) {
+  if (d) aiList = d.reviewers || [];
+  $('aNote').classList.toggle('hidden', !(d && d.saved === false && aiList.length));
+  if (d && d.saved === false) $('aNote').textContent = 'This is the key you saved earlier. The scraper starts using this list once you save a change here.';
+  $('aList').innerHTML = aiList.length ? aiList.map((r, i) => {
+    const [dot, txt] = aiState(r), btn = 'tap rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium hover:bg-slate-50 disabled:opacity-40';
+    return '<div class="rounded-lg border border-slate-200 p-3 flex flex-wrap items-center gap-3" data-ai="' + esc(r.id) + '">'
+      + '<div class="min-w-0 flex-1" style="min-width:12rem"><div class="font-semibold">' + (i + 1) + '. ' + esc(r.name) + '</div>'
+      + '<div class="text-xs text-slate-600 break-words"><span class="font-mono">' + esc(r.model) + '</span> · Reasoning: ' + esc(AI_LEVEL[r.reasoning] || r.reasoning) + (r.keyHint ? ' · key …' + esc(r.keyHint) : '') + '</div>'
+      + '<div class="text-xs text-slate-600 flex items-center gap-1.5 mt-0.5"><span class="inline-block rounded-full ' + dot + '" style="width:.5rem;height:.5rem"></span>' + esc(txt) + '</div></div>'
+      + '<div class="flex items-center gap-1.5"><button data-act="up" aria-label="Move ' + esc(r.name) + ' up" class="' + btn + '"' + (i ? '' : ' disabled') + '>↑</button>'
+      + '<button data-act="down" aria-label="Move ' + esc(r.name) + ' down" class="' + btn + '"' + (i < aiList.length - 1 ? '' : ' disabled') + '>↓</button>'
+      + '<button data-act="test" class="' + btn + '"' + (r.keySet ? '' : ' disabled') + '>Test</button><button data-act="edit" class="' + btn + '">Edit</button></div></div>';
+  }).join('') : '<div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-3 text-slate-700">No AI key saved here yet.</div>';
 }
-async function adminSave() {
-  const btn = $('aSave'); btn.disabled = true; $('aMsg').textContent = 'Saving…';
-  try {
-    const payload = { model: $('aModel').value.trim(), baseUrl: $('aBase').value.trim() };
-    const k = $('aKey').value.trim(); if (k) payload.apiKey = k;
-    const d = await rpc('apiReviewerSet', payload);
-    adminStatus(d);
-    $('aMsg').textContent = 'Saved (' + (d.changed || []).join(', ') + '). Press “Test the saved settings” to check it works.';
-  } catch (e) { $('aMsg').textContent = e.message; }
-  finally { btn.disabled = false; }
+function aiOldBackend(e) { return /Unknown action/i.test(e.message) ? 'The Apps Script behind this dashboard needs the new Code.gs first: paste it in the Apps Script editor, then Deploy → Manage deployments → New version.' : e.message; }
+function aiForm(r) {
+  aiEdit = r; const open = !!r;
+  $('aForm').classList.toggle('hidden', !open); $('aAdd').classList.toggle('hidden', open);
+  $('aKey').value = ''; if (!open) return;
+  const fresh = !r.id;
+  $('aFormTitle').textContent = fresh ? 'Add AI key' : 'Edit ' + r.name;
+  $('aName').value = r.name || ''; $('aKind').value = r.kind || 'openai'; $('aModel').value = r.model || ''; $('aReason').value = r.reasoning || 'default';
+  $('aBase').value = r.baseUrl || ''; $('aOn').checked = r.on !== false; $('aRemove').classList.toggle('hidden', fresh);
+  $('aKey').placeholder = fresh ? 'Paste the key' : 'Leave empty to keep the saved key';
+  $('aKeyHelp').textContent = fresh ? '' : 'Saved key ends …' + (r.keyHint || '?') + '. If you change the provider or web address, paste the key again.';
+  aiKind(); $('aForm').scrollIntoView({ block: 'nearest' }); $(fresh ? 'aName' : 'aModel').focus();
 }
-async function adminTest() {
-  const btn = $('aTest'); btn.disabled = true; $('aMsg').textContent = 'Testing…';
-  try {
-    const d = await rpc('apiReviewerTest');
-    $('aMsg').textContent = d.ok ? '✓ Works: ' + d.model + ' answered in ' + (d.ms / 1000).toFixed(1) + ' s.' : '✗ ' + d.error;
-  } catch (e) { $('aMsg').textContent = '✗ ' + e.message; }
-  finally { btn.disabled = false; }
+function aiKind() {
+  const c = $('aKind').value === 'anthropic';
+  $('aModel').placeholder = c ? 'claude-haiku-4-5' : 'deepseek-v4-pro';
+  $('aBase').placeholder = c ? 'https://api.anthropic.com' : 'https://rootsys.cloud/v1';
+  $('aBaseHelp').textContent = c ? 'Leave empty for Anthropic itself.' : 'From your gateway’s own page (kiosapi, rootsys, OpenRouter, DeepSeek), usually ending in /v1. Leave empty for OpenAI itself.';
 }
-async function adminClear() {
-  if (!confirm('Remove the saved reviewer key? Draft for NPRA stops working until a new key is saved.')) return;
-  try { const d = await rpc('apiReviewerSet', { clearKey: true }); adminStatus(d); $('aMsg').textContent = 'Key removed.'; }
-  catch (e) { $('aMsg').textContent = e.message; }
+async function aiRun(msg, job) {
+  if (aiBusy) return; aiBusy = true; $('aMsg').textContent = msg;
+  document.querySelectorAll('#adminModal button:not([data-aclose])').forEach(b => { b.dataset.was = b.disabled ? '1' : ''; b.disabled = true; });
+  let out = ''; try { out = await job() || ''; } catch (e) { out = '✗ ' + aiOldBackend(e); }
+  document.querySelectorAll('#adminModal button[data-was]').forEach(b => { b.disabled = b.dataset.was === '1'; delete b.dataset.was; });
+  aiBusy = false; $('aMsg').textContent = out;
+}
+async function aiTest(id) {
+  const t = await rpc('apiReviewerTest', id), r = aiList.find(x => x.id === id) || { name: '' };
+  renderAi(await rpc('apiReviewers'));
+  return t.works ? '✓ ' + r.name + ' works: ' + t.model + ' answered in ' + (t.ms / 1000).toFixed(1) + ' s.' + (t.settingDropped ? ' It does not accept the reasoning setting, so it is asked without it.' : '')
+                 : '✗ ' + r.name + ' did not answer: ' + (t.why || t.error || 'unknown reason') + '.';
+}
+function showAdmin(open) {
+  $('adminModal').classList.toggle('hidden', !open); aiForm(null); $('aMsg').textContent = '';
+  if (!open) return;
+  aiList = []; $('aNote').classList.add('hidden'); $('aList').innerHTML = '';
+  aiRun('Loading…', async () => { renderAi(await rpc('apiReviewers')); });
+}
+function aiSave(ev) {
+  ev.preventDefault(); const was = aiEdit; if (!was) return;
+  const o = { id: was.id, name: $('aName').value.trim(), kind: $('aKind').value, model: $('aModel').value.trim(), reasoning: $('aReason').value, baseUrl: $('aBase').value.trim(), on: $('aOn').checked };
+  const k = $('aKey').value.trim(); if (k) o.apiKey = k;
+  aiRun('Saving…', async () => {
+    const before = aiList.map(r => r.id), d = await rpc('apiReviewerSave', o);
+    aiForm(null); renderAi(d);
+    const id = was.id || (d.reviewers.find(r => !before.includes(r.id)) || {}).id;
+    if (!o.on || !id) return 'Saved.';
+    $('aMsg').textContent = 'Saved. Testing…';
+    return 'Saved. ' + await aiTest(id);
+  });
+}
+function aiClick(ev) {
+  const b = ev.target.closest('[data-act]'); if (!b) return;
+  const id = b.closest('[data-ai]').dataset.ai, act = b.dataset.act;
+  if (act === 'edit') { $('aMsg').textContent = ''; aiForm(aiList.find(r => r.id === id)); }
+  else if (act === 'test') aiRun('Testing…', () => aiTest(id));
+  else aiRun('Moving…', async () => { renderAi(await rpc('apiReviewerMove', id, act === 'up' ? -1 : 1)); });
+}
+function aiRemove() {
+  const r = aiEdit; if (!r || !r.id || !confirm('Remove ' + r.name + ' and its saved key?')) return;
+  aiRun('Removing…', async () => { const d = await rpc('apiReviewerRemove', r.id); aiForm(null); renderAi(d); return r.name + ' removed.'; });
 }
 let linksTimer = null;
 function showLinks(open) {
@@ -2503,9 +2568,12 @@ document.querySelectorAll('[data-tgclose]').forEach(b => b.onclick = () => showT
 
 $('btnLinks').onclick = () => showLinks(true);
 $('btnAdmin').onclick = () => showAdmin(true);
-$('aSave').onclick = adminSave;
-$('aTest').onclick = adminTest;
-$('aClear').onclick = adminClear;
+$('aAdd').onclick = () => { $('aMsg').textContent = ''; aiForm({}); };
+$('aForm').onsubmit = aiSave;
+$('aKind').onchange = aiKind;
+$('aCancel').onclick = () => { $('aMsg').textContent = ''; aiForm(null); };
+$('aRemove').onclick = aiRemove;
+$('aList').onclick = aiClick;
 document.querySelectorAll('[data-aclose]').forEach(b => b.onclick = () => showAdmin(false));
 $('bnavLinks').onclick = () => showLinks(true);
 $('lAdd').onclick = addLinks;
@@ -2812,7 +2880,7 @@ function placeShot() {
   if (before !== shot && shot.nextElementSibling !== before) body.insertBefore(shot, before);
 }
 placeShot(); (mqPhone.addEventListener ? mqPhone.addEventListener('change', placeShot) : mqPhone.addListener(placeShot));
-const DIALOGS = [['ldModal', 'Why this was flagged'], ['connect', 'Connect to the backend'], ['modal', 'Manual entry'], ['adminModal', 'Admin: reviewer settings'],
+const DIALOGS = [['ldModal', 'Why this was flagged'], ['connect', 'Connect to the backend'], ['modal', 'Manual entry'], ['adminModal', 'Admin: AI reviewers'],
                  ['tgModal', 'Targets'], ['linksModal', 'TikTok links'], ['drawer', 'Complaint details']];
 const dlgOpen = (el) => el.id === 'drawer' ? !el.classList.contains('translate-x-full') : !el.classList.contains('hidden');
 const dlgFocusable = (el) => [...el.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(x => x.offsetParent !== null);

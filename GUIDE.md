@@ -622,7 +622,34 @@ and you want the answer quickly.
 If an account does get restricted, raising these will not lift the restriction on its own.
 Warm the account first (section 4), then keep the pacing on so it does not happen again.
 
-### Which model reviews
+### AI keys: the list in the Admin panel (2 Jan 2027)
+
+Wan, 2 Jan 2027: *"allow me to add multiple API keys, model and reasoning, make sure got feature fallback if primary ai fail"*. Both keys saved in
+GitHub were refused from 27 Dec 2026 and nothing was reviewed for a week. The keys now live in one list on the dashboard: **Manage → Admin**.
+
+- Each entry has a name, provider, API key, model, **reasoning** (Default, Off, Low, Medium, High), web address and an on/off switch. Up to 12.
+- **Number 1 is asked first.** If it cannot answer, number 2 is asked, and so on. Use ↑ and ↓ to change the order. No code and no redeploy.
+- **Save and test** asks the provider one tiny question, so a bad key or a wrong model name shows at once. The dot shows what happened the last time
+  it was asked, by you or by the scraper.
+- The scraper reads the list at the start of each run. **Draft for NPRA** uses the same list.
+
+| What goes wrong | What happens to that reviewer |
+|---|---|
+| Key refused, out of credit, model gone | The next one answers; this one is left out for the rest of the run |
+| Rate limited, too slow, provider error | The next one answers; this one is tried again after 5 minutes |
+| An answer that is not a usable verdict | The next one answers this post; after 3 in a row it rests for 5 minutes |
+| The model does not accept the reasoning setting | It is asked again without it, and **Test** says so |
+
+If nobody on the list answers, the scraper tries the keys saved in GitHub (next section), exactly as before. If those fail too, the post is not filed and not
+marked as seen, so a later run reviews it. The `reviewer=` tag in Remarks starts with the name of the reviewer that answered (`Backup:gpt-4.1`).
+
+**Keys.** They are stored in the Apps Script's properties. The page only ever gets the last four characters; only the scraper's token can read a key, and a key
+is masked in the run log, which is public. A saved key is never sent to a new web address: change the address and the panel asks for the key again.
+
+**One-time deploy:** re-paste `Code.gs` in the Apps Script editor, then Deploy → Manage deployments → New version. Until then the panel says so, and the scraper
+keeps using the GitHub keys. The key you saved in the old panel is the first entry; the scraper starts using the list once you save a change in it.
+
+### Which model reviews (the keys saved in GitHub)
 
 Set the repository **variable** `ANTHROPIC_MODEL` under Settings → Secrets and variables → Actions → Variables.
 
