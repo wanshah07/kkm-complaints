@@ -773,13 +773,21 @@ function handleApi_(action, body, p) {
                             PROPS.setProperty('KKM_FORM_URL', String(body.url || '')); return { ok: true };
       case 'draft_review':  if (!viewer) return deny;
                             return draftReview_(body);
-      // --- reviewer admin: dashboard key only, never the scraper token ---
-      case 'get_reviewer_settings':  if (!isAuthorisedViewer_(p.key)) return deny;
-                            return reviewerSettings_();
-      case 'set_reviewer_settings':  if (!isAuthorisedViewer_(p.key)) return deny;
-                            return setReviewerSettings_(body);
-      case 'test_reviewer': if (!isAuthorisedViewer_(p.key)) return deny;
-                            return testReviewer_();
+      // --- AI reviewers: the list is edited with the dashboard key only; the keys themselves go to the scraper only ---
+      case 'reviewers':       if (!isAuthorisedViewer_(p.key)) return deny;
+                              return getReviewers_();
+      case 'reviewer_save':   if (!isAuthorisedViewer_(p.key)) return deny;
+                              return saveReviewer_(body);
+      case 'reviewer_move':   if (!isAuthorisedViewer_(p.key)) return deny;
+                              return moveReviewer_(body);
+      case 'reviewer_remove': if (!isAuthorisedViewer_(p.key)) return deny;
+                              return removeReviewer_(body);
+      case 'test_reviewer':   if (!isAuthorisedViewer_(p.key)) return deny;
+                              return testReviewer_(body);
+      case 'reviewer_keys':   if (!machine) return deny;
+                              return reviewerKeys_();
+      case 'reviewer_report': if (!machine) return deny;
+                              return noteReviewers_(body.states);
       // --- routes (the catalogue above) ---
       case 'routes':        if (!viewer) return deny;
                             return { ok: true, routes: routesPayload_() };
@@ -916,22 +924,241 @@ function statusTokenSet_(token) {
 }
 
 // ---------------------------------------------------------------------------
+// AI reviewers (Wan, 2 Jan 2027: "allow me to add multiple API keys, model and reasoning, make sure got feature
+// fallback if primary ai fail"). One list, kept here and edited in the dashboard's Admin panel, used by both the
+// scraper (it reads the list at the start of a run, action reviewer_keys) and "Draft for NPRA" on the dashboard.
+// The first reviewer that is on is asked; when it cannot answer, the next one is.
+//
+// Script Properties:
+//   REVIEWERS             JSON list, in order: {id, name, kind, baseUrl, model, reasoning, on, keyProp}. No keys.
+//   REVIEWER_KEY_<id>     one key each
+//   REVIEWER_STATE        what happened the last time each one was asked, for the dots in the panel
+// Until the list is saved once, it is made from the older properties (OPENAI_API_KEY, ANTHROPIC_API_KEY and their
+// models), so Draft for NPRA keeps working; the scraper is only given a list that was saved.
+//
+// Who may see a key: nobody on the dashboard. The panel gets the last four characters. Only the machine token, which the
+// scraper holds, is given the keys. A saved key is never sent to a NEW web address: changing the address asks for it again.
+// ---------------------------------------------------------------------------
+var REVIEWER_MAX = 12;
+var REVIEWER_LEVELS = ['default', 'off', 'low', 'medium', 'high'];
+var REVIEWER_BASE = { openai: 'https://api.openai.com/v1', anthropic: 'https://api.anthropic.com' };
+
+function prop_(k) { return String(PROPS.getProperty(k) || '').trim(); }
+
+function reviewersRead_() {
+  var raw = prop_('REVIEWERS');
+  if (raw) return { saved: true, list: JSON.parse(raw) };
+  var list = [];
+  if (prop_('OPENAI_API_KEY')) {
+    modelChain_(prop_('OPENAI_MODEL') || 'deepseek-v4-pro', prop_('OPENAI_MODEL_FALLBACKS'), []).forEach(function (m, i) {
+      list.push({ id: 'old' + (i + 1), name: i ? 'Main ' + (i + 1) : 'Main', kind: 'openai',
+                  baseUrl: (prop_('OPENAI_BASE_URL') || 'https://rootsys.cloud/v1').replace(/\/+$/, ''), model: m, reasoning: 'default', on: true, keyProp: 'OPENAI_API_KEY' });
+    });
+  }
+  if (prop_('ANTHROPIC_API_KEY')) {
+    list.push({ id: 'oldclaude', name: 'Claude', kind: 'anthropic', baseUrl: REVIEWER_BASE.anthropic,
+                model: prop_('ANTHROPIC_MODEL') || 'claude-haiku-4-5', reasoning: 'default', on: true, keyProp: 'ANTHROPIC_API_KEY' });
+  }
+  return { saved: false, list: list.slice(0, REVIEWER_MAX) };
+}
+
+function reviewersWrite_(list) { PROPS.setProperty('REVIEWERS', JSON.stringify(list)); }
+function reviewerKey_(r) { return prop_(r.keyProp || 'REVIEWER_KEY_' + r.id); }
+
+// [first, ...fallbacks] with blanks and repeats dropped; `defaults` is used only when the property is empty.
+function modelChain_(primary, fallbacksProp, defaults) {
+  var raw = String(fallbacksProp || '').split(/[\s,;]+/).filter(function (x) { return x; });
+  var list = [primary].concat(raw.length ? raw : defaults), out = [];
+  for (var i = 0; i < list.length; i++) {
+    var v = String(list[i] || '').trim();
+    if (v && out.indexOf(v) < 0) out.push(v);
+  }
+  return out;
+}
+
+function reviewerStates_() { try { return JSON.parse(prop_('REVIEWER_STATE') || '{}'); } catch (e) { return {}; } }
+
+// What the panel sees: everything except the keys.
+function getReviewers_() {
+  var got = reviewersRead_(), st = reviewerStates_();
+  return { ok: true, saved: got.saved, max: REVIEWER_MAX, reviewers: got.list.map(function (r) {
+    var k = reviewerKey_(r);
+    return { id: r.id, name: r.name, kind: r.kind, baseUrl: r.baseUrl, model: r.model, reasoning: r.reasoning, on: r.on !== false,
+             keySet: !!k, keyHint: k ? k.slice(-4) : '', state: st[r.id] || null };
+  }) };
+}
+
+function withReviewers_(fn) {
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var list = reviewersRead_().list, err = fn(list);
+    if (err) return { ok: false, error: err };
+    reviewersWrite_(list);
+    return getReviewers_();
+  } finally { lock.releaseLock(); }
+}
+
+function findReviewer_(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === String(id || '')) return i; return -1; }
+
+function saveReviewer_(b) {
+  b = b || {};
+  var name = String(b.name || '').trim(), kind = String(b.kind || 'openai'), model = String(b.model || '').trim();
+  var level = String(b.reasoning || 'default'), key = String(b.apiKey || '').trim();
+  if (!REVIEWER_BASE[kind]) return { ok: false, error: 'Choose a provider.' };
+  var base = String(b.baseUrl || '').trim().replace(/\/+$/, '') || REVIEWER_BASE[kind];
+  if (kind === 'anthropic') base = base.replace(/\/v1$/, '');
+  if (!/^[A-Za-z0-9][A-Za-z0-9 ._()+\-]{0,39}$/.test(name)) return { ok: false, error: 'Give it a name: up to 40 letters, digits, spaces or . _ - + ( )' };
+  if (!/^[A-Za-z0-9._:\/@\-]{1,100}$/.test(model)) return { ok: false, error: 'Write the model exactly as the provider names it: letters, digits and . _ : / @ - only.' };
+  if (!/^https:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?(\/[A-Za-z0-9._~\-\/]*)?$/.test(base)) return { ok: false, error: 'The web address must start with https:// and look like https://host/v1' };
+  if (REVIEWER_LEVELS.indexOf(level) < 0) return { ok: false, error: 'Choose a reasoning level.' };
+  if (key && (/\s/.test(key) || key.length < 8 || key.length > 400)) return { ok: false, error: 'That does not look like an API key (no spaces, 8 to 400 characters).' };
+  return withReviewers_(function (list) {
+    var i = b.id ? findReviewer_(list, b.id) : -1, r;
+    if (b.id && i < 0) return 'That reviewer is no longer on the list. Close the panel and open it again.';
+    if (i < 0) {
+      if (list.length >= REVIEWER_MAX) return 'The list is full (' + REVIEWER_MAX + ').';
+      if (!key) return 'Paste the API key.';
+      r = { id: 'r' + Utilities.getUuid().replace(/-/g, '').slice(0, 10) };
+      list.push(r);
+    } else {
+      r = list[i];
+      if (!key && !reviewerKey_(r)) return 'Paste the API key.';
+      if (!key && (r.baseUrl !== base || r.kind !== kind)) return 'The provider or web address changed, so paste the API key again. A saved key is never sent to a new address.';
+    }
+    if (key) {
+      // An entry made from the older settings gets a place of its own, so the others that share that key keep it.
+      r.keyProp = 'REVIEWER_KEY_' + r.id;
+      PROPS.setProperty(r.keyProp, key);
+    }
+    r.name = name; r.kind = kind; r.baseUrl = base; r.model = model; r.reasoning = level; r.on = b.on !== false;
+    noteReviewers_([{ id: r.id, clear: true }]);
+  });
+}
+
+function moveReviewer_(b) {
+  return withReviewers_(function (list) {
+    var i = findReviewer_(list, b && b.id), j = i + (Number(b && b.by) < 0 ? -1 : 1);
+    if (i < 0) return 'That reviewer is no longer on the list.';
+    if (j >= 0 && j < list.length) { var t = list[i]; list[i] = list[j]; list[j] = t; }
+  });
+}
+
+function removeReviewer_(b) {
+  return withReviewers_(function (list) {
+    var i = findReviewer_(list, b && b.id);
+    if (i < 0) return 'That reviewer is no longer on the list.';
+    var gone = list.splice(i, 1)[0], p = gone.keyProp || 'REVIEWER_KEY_' + gone.id;
+    if (!list.some(function (r) { return r.keyProp === p; })) PROPS.deleteProperty(p);
+  });
+}
+
+// For the scraper only (machine token). Empty until the list has been saved once in the panel.
+function reviewerKeys_() {
+  var got = reviewersRead_();
+  return { ok: true, reviewers: !got.saved ? [] : got.list.filter(function (r) { return r.on !== false && reviewerKey_(r); }).map(function (r) {
+    return { id: r.id, name: r.name, kind: r.kind, baseUrl: r.baseUrl, model: r.model, reasoning: r.reasoning, key: reviewerKey_(r) };
+  }) };
+}
+
+function noteReviewers_(states) {
+  var ids = {}, all = reviewerStates_(), out = {};
+  reviewersRead_().list.forEach(function (r) { ids[r.id] = 1; });
+  (states || []).slice(0, 50).forEach(function (s) {
+    if (!s || !s.id) return;
+    if (s.clear) { delete all[s.id]; return; }
+    all[s.id] = { ok: s.ok === true, why: String(s.why || '').replace(/[^\w ().,\-]/g, '').slice(0, 80), at: String(s.at || new Date().toISOString()).slice(0, 25) };
+  });
+  Object.keys(all).forEach(function (k) { if (ids[k]) out[k] = all[k]; });
+  PROPS.setProperty('REVIEWER_STATE', JSON.stringify(out));
+  return { ok: true };
+}
+
+// Why one reviewer did not answer, in the words the panel shows.
+function reviewerWhy_(code, txt) {
+  txt = String(txt || '');
+  if (code === 402 || (code >= 400 && /insufficient[_ ]?(user[_ ]?)?(quota|balance|credit|fund)|credit balance|billing|exceeded your current quota|arrears|余额|额度/i.test(txt))) return 'out of credit';
+  if (code === 401) return 'key refused';
+  if (code === 404 || ((code === 400 || code === 403) && /model[_ ]?not[_ ]?found|does not exist|deprecated|retired|unknown model|invalid model|no available (channel|provider)|not (available|supported).{0,20}model/i.test(txt))) return 'model not available';
+  if (code === 403) return 'key refused';
+  if (code === 429) return 'rate limited';
+  if (code >= 500) return 'provider error';
+  return 'request refused (' + code + ')';
+}
+
+// One question to one reviewer. Returns {text, imageDropped, settingDropped}; throws an Error whose .why is a short reason.
+// A 400 about an optional setting drops that setting; any other 400 tries the next request shape.
+function askReviewer_(r, system, userText, b64, mime, maxTokens) {
+  var key = reviewerKey_(r), claude = r.kind === 'anthropic', level = r.reasoning || 'default', lastCode = 0, lastTxt = '', out = {};
+  function fail(why) { var e = new Error(why); e.why = why; throw e; }
+  if (!key) fail('no key saved');
+  var opt = claude ? { thinking: level === 'off' ? { type: 'disabled' } : level === 'default' ? undefined : { type: 'adaptive' },
+                       output_config: level === 'off' || level === 'default' ? undefined : { effort: level } }
+                   : { temperature: 0, max_tokens: maxTokens,
+                       reasoning_effort: level === 'default' ? undefined : level === 'off' ? 'none' : level };
+  if (!claude && level === 'off' && /deepseek/i.test(r.model)) { opt.reasoning_effort = undefined; opt.thinking = { type: 'disabled' }; }
+  var raw = b64 ? b64.replace(/^data:[^,]+,/, '') : '';
+  function post(withImage, json) {
+    var content = [{ type: 'text', text: userText }], body = { model: r.model };
+    if (withImage) content.unshift(claude ? { type: 'image', source: { type: 'base64', media_type: mime, data: raw } }
+                                          : { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + raw } });
+    if (claude) { body.max_tokens = maxTokens; if (system) body.system = system; body.messages = [{ role: 'user', content: content }]; }
+    else { body.messages = (system ? [{ role: 'system', content: system }] : []).concat([{ role: 'user', content: content }]); if (json) body.response_format = { type: 'json_object' }; }
+    Object.keys(opt).forEach(function (k) { if (opt[k] !== undefined) body[k] = opt[k]; });
+    var res;
+    try {
+      res = UrlFetchApp.fetch(r.baseUrl + (claude ? '/v1/messages' : '/chat/completions'), {
+        method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        headers: claude ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' } : { Authorization: 'Bearer ' + key },
+        payload: JSON.stringify(body) });
+    } catch (err) { fail('too slow or no answer'); }
+    lastCode = res.getResponseCode(); lastTxt = String(res.getContentText() || '');
+    return lastCode === 200;
+  }
+  function dropRefused() {     // true when the refusal named an optional setting, which is now gone
+    if (lastCode !== 400 && lastCode !== 422) return false;
+    if (/reasoning|thinking|effort/i.test(lastTxt) && (opt.reasoning_effort || opt.thinking || opt.output_config)) {
+      opt.reasoning_effort = opt.thinking = opt.output_config = undefined; out.settingDropped = true; return true; }
+    if (/max_(completion_)?tokens/i.test(lastTxt) && !claude && opt.max_tokens) { opt.max_completion_tokens = opt.max_tokens; opt.max_tokens = undefined; return true; }
+    if (/max_(completion_)?tokens/i.test(lastTxt) && opt.max_completion_tokens) { opt.max_completion_tokens = undefined; return true; }
+    if (/temperature/i.test(lastTxt) && opt.temperature !== undefined) { opt.temperature = undefined; return true; }
+    return false;
+  }
+  var shapes = [];
+  (b64 ? [true, false] : [false]).forEach(function (im) { (claude || !system ? [false] : [true, false]).forEach(function (js) { shapes.push([im, js]); }); });
+  for (var i = 0; i < shapes.length; i++) {
+    var good = post(shapes[i][0], shapes[i][1]), tries = 0;
+    while (!good && tries++ < 4 && dropRefused()) good = post(shapes[i][0], shapes[i][1]);
+    if (good) {
+      var j; try { j = JSON.parse(lastTxt); } catch (e) { fail('answer could not be used'); }
+      out.text = String(claude ? (j.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('')
+                               : ((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '')).trim();
+      out.imageDropped = !!b64 && !shapes[i][0];
+      return out;
+    }
+    var why = reviewerWhy_(lastCode, lastTxt);
+    if (!/^request refused/.test(why)) fail(why);
+  }
+  fail(reviewerWhy_(lastCode, lastTxt));
+}
+
+// The panel's Test button: one tiny question with the saved settings. It proves the key, the model and the reasoning level.
+function testReviewer_(b) {
+  var list = reviewersRead_().list, i = b && b.id ? findReviewer_(list, b.id) : (list.length ? 0 : -1);
+  if (i < 0) return { ok: false, error: 'That reviewer is no longer on the list.' };
+  var r = list[i], t0 = Date.now(), got, why = '';
+  try { got = askReviewer_(r, '', 'Reply with the single word: ok', '', '', 2000); if (!got.text) why = 'answer could not be used'; }
+  catch (e) { if (!e.why) throw e; why = e.why; }
+  noteReviewers_([{ id: r.id, ok: !why, why: why }]);
+  return { ok: true, works: !why, why: why, ms: Date.now() - t0, model: r.model, settingDropped: !!(got && got.settingDropped) };
+}
+
+// ---------------------------------------------------------------------------
 // Reviewer for manual entries: the same rulebook the scraper uses, called from
 // the dashboard so a post pasted by hand comes back in the NPRA report format.
-// 30 Oct 2026 (Wan: "change to rootsys API key, no active credit at the moment
-// for anthropic"): the reviewer now prefers an OpenAI-compatible gateway, the
-// same kind the scraper uses. Script Properties:
-//   OPENAI_API_KEY   the gateway key (rootsys). When set, it is used first.
-//   OPENAI_BASE_URL  optional, default https://rootsys.cloud/v1
-//   OPENAI_MODEL     optional, default deepseek-v4-pro (match the repo's OPENAI_MODEL variable)
-// ANTHROPIC_API_KEY (+ optional ANTHROPIC_MODEL) still works when OPENAI_API_KEY is absent.
 // ---------------------------------------------------------------------------
 function draftReview_(body) {
-  var oaKey = String(PROPS.getProperty('OPENAI_API_KEY') || '').trim();
-  var key = String(PROPS.getProperty('ANTHROPIC_API_KEY') || '').trim();
-  if (!oaKey && !key) {
-    return { ok: false, error: 'No reviewer key is set. Open the Admin panel on the dashboard and save the rootsys API key (or add OPENAI_API_KEY in Apps Script → Project Settings → Script properties).' };
-  }
+  var list = reviewersRead_().list.filter(function (r) { return r.on !== false && reviewerKey_(r); });
+  if (!list.length) return { ok: false, error: 'No AI reviewer is saved and switched on. Open Admin on the dashboard and add an AI key.' };
   var text = String(body.text || '').trim();
   var b64 = String(body.imageBase64 || '');
   if (!text && !b64) return { ok: false, error: 'Paste the post text, attach the screenshot, or both.' };
@@ -944,56 +1171,22 @@ function draftReview_(body) {
   parts.push('');
   parts.push(text ? 'POST TEXT:\n' + text : 'POST TEXT: (none supplied — read the screenshot)');
 
-  var out;
-  var notes = '';
-  if (oaKey) {
-    var gw = draftViaGateway_(oaKey, parts.join('\n'), b64, String(body.imageMime || 'image/png'));
-    out = gw.text;
-    if (gw.fellBackTo) notes += 'Model fallback: the first model was off, so ' + gw.fellBackTo + ' answered. ';
-    if (gw.imageDropped) notes += 'The gateway would not take the screenshot, so this draft was read from the pasted text alone; claims on the artwork were not seen. ';
-  } else {
-    var content = [];
-    if (b64) {
-      content.push({
-        type: 'image',
-        source: { type: 'base64', media_type: String(body.imageMime || 'image/png'), data: b64.replace(/^data:[^,]+,/, '') }
-      });
-    }
-    content.push({ type: 'text', text: parts.join('\n') });
-
-    // ANTHROPIC_MODEL first, then ANTHROPIC_MODEL_FALLBACKS (Script Property, comma list; default below). A model that is off
-    // (404, 429, 5xx, "model not found") hands over to the next one; a 401 is the key and stops at once.
-    var aModels = modelChain_(PROPS.getProperty('ANTHROPIC_MODEL') || 'claude-haiku-4-5', PROPS.getProperty('ANTHROPIC_MODEL_FALLBACKS'),
-                              ['claude-haiku-5-5', 'claude-sonnet-4-6', 'claude-sonnet-5-5']);
-    var res = null;
-    for (var am = 0; am < aModels.length; am++) {
-      res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
-        method: 'post',
-        contentType: 'application/json',
-        muteHttpExceptions: true,
-        headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-        payload: JSON.stringify({
-          model: aModels[am],
-          max_tokens: 2000,
-          system: NPRA_SYSTEM_PROMPT,
-          messages: [{ role: 'user', content: content }]
-        })
-      });
-      if (res.getResponseCode() === 200) {
-        if (am > 0) notes += 'Model fallback: the first model was off, so ' + aModels[am] + ' answered. ';
-        break;
-      }
-      if (!modelOffResponse_(res.getResponseCode(), res.getContentText()) || am === aModels.length - 1) break;
-    }
-    if (res.getResponseCode() !== 200) {
-      throw new Error('Reviewer API ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
-    }
-    var body_ = JSON.parse(res.getContentText());
-    out = (body_.content || []).filter(function (c) { return c.type === 'text'; })
-      .map(function (c) { return c.text; }).join('').trim();
+  var states = [], failed = [], data = null, notes = '', t0 = Date.now();
+  for (var i = 0; i < list.length && !data; i++) {
+    if (i && Date.now() - t0 > 180000) break;      // Apps Script stops a call at six minutes; leave room for one more answer
+    var r = list[i], why = '';
+    try {
+      var got = askReviewer_(r, NPRA_SYSTEM_PROMPT, parts.join('\n'), b64, String(body.imageMime || 'image/png'), 8000);
+      data = parseReviewerJson_(got.text);
+      if (!data) why = 'answer could not be used';
+      else if (got.imageDropped) notes += 'The AI would not take the screenshot, so this draft was read from the pasted text alone; claims on the artwork were not seen. ';
+    } catch (e) { if (!e.why) throw e; why = e.why; }
+    states.push({ id: r.id, ok: !why, why: why });
+    if (why) failed.push(r.name + ': ' + why);
+    else if (failed.length) notes = r.name + ' answered instead (' + failed.join('; ') + '). ' + notes;
   }
-  var data = parseReviewerJson_(out);
-  if (!data) throw new Error('Reviewer did not return JSON: ' + out.slice(0, 200));
+  noteReviewers_(states);
+  if (!data) return { ok: false, error: 'No AI reviewer answered. ' + failed.join('; ') + '. Open Admin to test the keys.' };
   return {
     ok: true,
     draft: {
@@ -1007,192 +1200,6 @@ function draftReview_(body) {
       notes: notes + (data.notes || '')
     }
   };
-}
-
-// OpenAI-compatible /chat/completions call (rootsys and similar gateways). A 401 or 403
-// means the key is wrong, so it stops at once; any other 4xx is a request shape the model
-// rejected, so it retries plain (no response_format) and then without the screenshot.
-// A timeout or 5xx is not retried: each call can be slow and Apps Script has a hard limit.
-function draftViaGateway_(key, userText, b64, mime) {
-  // 26 Nov 2026 (Wan: change model automatically when the current one is off): OPENAI_MODEL first, then the comma list in the
-  // Script Property OPENAI_MODEL_FALLBACKS. A model that is off (404, 429, 5xx, "model not found") hands over to the next one.
-  var models = modelChain_(reviewerConfig_().model, PROPS.getProperty('OPENAI_MODEL_FALLBACKS'), []);
-  var lastOff = null;
-  for (var m = 0; m < models.length; m++) {
-    try {
-      var r = draftViaGatewayModel_(key, userText, b64, mime, models[m]);
-      if (m > 0) r.fellBackTo = models[m];
-      return r;
-    } catch (e) {
-      if (!e || !e.modelOff) throw e;
-      lastOff = e;
-    }
-  }
-  throw lastOff;
-}
-
-// [first, ...fallbacks] with blanks and repeats dropped; `defaults` is used only when the property is empty.
-function modelChain_(primary, fallbacksProp, defaults) {
-  var raw = String(fallbacksProp || '').split(/[\s,;]+/).filter(function (x) { return x; });
-  var list = [primary].concat(raw.length ? raw : defaults), out = [];
-  for (var i = 0; i < list.length; i++) {
-    var v = String(list[i] || '').trim();
-    if (v && out.indexOf(v) < 0) out.push(v);
-  }
-  return out;
-}
-
-// True for the answers that mean "this model is off" (not a bad key, not a bad request): 404, 429, 5xx, or a 400/403 that says
-// the model does not exist, is deprecated or not allowed.
-function modelOffResponse_(code, txt) {
-  if (code === 404 || code === 429 || code >= 500) return true;
-  return (code === 400 || code === 403) &&
-    /model[_ ]?not[_ ]?found|does not exist|deprecated|retired|unknown model|invalid model|no available (channel|provider)|not (available|supported)/i.test(String(txt || ''));
-}
-
-function draftViaGatewayModel_(key, userText, b64, mime, model) {
-  var cfg = reviewerConfig_();
-  var base = cfg.baseUrl;
-  var withImages = b64 ? [true, false] : [false];
-  var lastErr = '';
-  for (var i = 0; i < withImages.length; i++) {
-    var content = [{ type: 'text', text: userText }];
-    if (withImages[i]) {
-      var data = b64.indexOf('data:') === 0 ? b64 : 'data:' + mime + ';base64,' + b64;
-      content.push({ type: 'image_url', image_url: { url: data } });
-    }
-    var modes = [{ type: 'json_object' }, null];
-    for (var j = 0; j < modes.length; j++) {
-      var payload = {
-        model: model,
-        temperature: 0,
-        max_tokens: 2000,
-        messages: [{ role: 'system', content: NPRA_SYSTEM_PROMPT }, { role: 'user', content: content }]
-      };
-      if (modes[j]) payload.response_format = modes[j];
-      var res = UrlFetchApp.fetch(base + '/chat/completions', {
-        method: 'post',
-        contentType: 'application/json',
-        muteHttpExceptions: true,
-        headers: { Authorization: 'Bearer ' + key },
-        payload: JSON.stringify(payload)
-      });
-      var code = res.getResponseCode();
-      var txt = res.getContentText();
-      if (code === 200) {
-        var parsed = JSON.parse(txt);
-        var msg = parsed.choices && parsed.choices[0] && parsed.choices[0].message;
-        return { text: String((msg && msg.content) || '').trim(), imageDropped: !!b64 && !withImages[i] };
-      }
-      lastErr = code + ': ' + txt.slice(0, 200);
-      if (modelOffResponse_(code, txt)) {
-        var off = new Error('Reviewer gateway ' + lastErr + ' (model ' + model + ' is off)');
-        off.modelOff = true;
-        throw off;
-      }
-      if (code === 401 || code === 403) throw new Error('Reviewer gateway ' + lastErr + ' (check the key in the Admin panel)');
-      if (code < 400 || code >= 500) throw new Error('Reviewer gateway ' + lastErr);
-    }
-  }
-  throw new Error('Reviewer gateway rejected every request shape: ' + lastErr);
-}
-
-// ---------------------------------------------------------------------------
-// Reviewer admin (dashboard Admin panel). The key lives in Script properties and is
-// never returned: the panel only learns whether one is set and its last four characters.
-// ---------------------------------------------------------------------------
-var REVIEWER_DEFAULT_BASE = 'https://rootsys.cloud/v1';
-var REVIEWER_DEFAULT_MODEL = 'deepseek-v4-pro';
-
-function reviewerConfig_() {
-  return {
-    baseUrl: String(PROPS.getProperty('OPENAI_BASE_URL') || REVIEWER_DEFAULT_BASE).replace(/\/+$/, ''),
-    model: String(PROPS.getProperty('OPENAI_MODEL') || REVIEWER_DEFAULT_MODEL)
-  };
-}
-
-function reviewerSettings_() {
-  var cfg = reviewerConfig_();
-  var key = String(PROPS.getProperty('OPENAI_API_KEY') || '').trim();
-  var anth = String(PROPS.getProperty('ANTHROPIC_API_KEY') || '').trim();
-  return {
-    ok: true,
-    baseUrl: cfg.baseUrl,
-    model: cfg.model,
-    keySet: !!key,
-    keyHint: key ? key.slice(-4) : '',
-    anthropicKeySet: !!anth,
-    // draftReview_ prefers the gateway key; the Anthropic key is only a fallback when none is set
-    activeProvider: key ? 'gateway' : (anth ? 'anthropic' : 'none')
-  };
-}
-
-function setReviewerSettings_(b) {
-  b = b || {};
-  var changed = [];
-  if (b.baseUrl !== undefined) {
-    var u = String(b.baseUrl).trim().replace(/\/+$/, '');
-    if (u) {
-      if (!/^https:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?(\/[A-Za-z0-9._~\-\/]*)?$/.test(u)) return { ok: false, error: 'Base URL must be https:// and look like https://host/v1' };
-      PROPS.setProperty('OPENAI_BASE_URL', u);
-    } else {
-      PROPS.deleteProperty('OPENAI_BASE_URL'); // blank = back to the default
-    }
-    changed.push('baseUrl');
-  }
-  if (b.model !== undefined) {
-    var m = String(b.model).trim();
-    if (m) {
-      if (!/^[A-Za-z0-9._:\/\-]{1,100}$/.test(m)) return { ok: false, error: 'Model name may only use letters, digits and . _ : / -' };
-      PROPS.setProperty('OPENAI_MODEL', m);
-    } else {
-      PROPS.deleteProperty('OPENAI_MODEL');
-    }
-    changed.push('model');
-  }
-  if (b.clearKey === true) {
-    PROPS.deleteProperty('OPENAI_API_KEY');
-    changed.push('key cleared');
-  } else if (b.apiKey !== undefined && String(b.apiKey).trim()) {
-    var k = String(b.apiKey).trim();
-    if (/\s/.test(k) || k.length < 8 || k.length > 400) return { ok: false, error: 'That does not look like an API key (no spaces, 8 to 400 characters).' };
-    PROPS.setProperty('OPENAI_API_KEY', k);
-    changed.push('key');
-  }
-  var out = reviewerSettings_();
-  out.changed = changed; // names only, never values
-  return out;
-}
-
-// One tiny completion with the stored settings: proves the key, the model name and the
-// network path in a few seconds, without spending a review.
-function testReviewer_() {
-  var key = String(PROPS.getProperty('OPENAI_API_KEY') || '').trim();
-  if (!key) return { ok: false, error: 'No gateway key is saved yet.' };
-  var cfg = reviewerConfig_();
-  var t0 = Date.now();
-  var res;
-  try {
-    res = UrlFetchApp.fetch(cfg.baseUrl + '/chat/completions', {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { Authorization: 'Bearer ' + key },
-      payload: JSON.stringify({ model: cfg.model, temperature: 0, max_tokens: 8,
-                                messages: [{ role: 'user', content: 'Reply with the single word: ok' }] })
-    });
-  } catch (err) {
-    return { ok: false, error: 'Cannot reach ' + cfg.baseUrl + ': ' + String(err.message || err).slice(0, 160) };
-  }
-  var ms = Date.now() - t0, code = res.getResponseCode(), txt = res.getContentText();
-  if (code === 200) {
-    var reply = '';
-    try { var j = JSON.parse(txt); reply = String((j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '').trim().slice(0, 40); } catch (e) { /* keep blank */ }
-    return { ok: true, status: 200, ms: ms, model: cfg.model, reply: reply };
-  }
-  var hint = (code === 401 || code === 403) ? 'The gateway refused the key.'
-           : code === 404 ? 'Model or path not found: check the model name and base URL.'
-           : code === 402 || code === 429 ? 'Out of credit or rate limited.' : '';
-  // the gateway's own error text can echo request details, so only a short slice of it is shown
-  return { ok: false, status: code, ms: ms, model: cfg.model, error: ('Gateway ' + code + '. ' + hint + ' ' + txt.slice(0, 160).split(key).join('***')).trim() };
 }
 
 // The model is asked for bare JSON; a code fence or a stray sentence around it

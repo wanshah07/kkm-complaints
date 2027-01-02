@@ -38,6 +38,7 @@ except ImportError:
     pass
 
 import public_log
+import reviewers
 from evaluator import ReviewInput, review
 from scraper import Scraper, canonical_url, date_allowed
 from webfeeds import WEB_TYPE_LABEL, WebCollector, load_web_rows
@@ -448,6 +449,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             report["errors"].append(f"webhook: {e}")
             _write_report(run_dir, report)
             return 1
+    if not args.no_llm and not args.compare:
+        # The Admin panel's AI list; empty or unreadable = the keys saved in GitHub. A dry run reads it too.
+        try:
+            reviewers.load(client or AppsScriptClient())
+        except RuntimeError:                # no backend configured at all: a local dry run
+            pass
 
     drive: Optional[DriveUploader] = None
     from scraper import env_str
@@ -1035,6 +1042,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     for plat, why in report["public_mode"].items():
         print(f"::warning title={plat} was read with no login::{why}. Only each account's newest posts were read "
               f"(public embed). Record the session again to reach older posts (GUIDE section 4).", flush=True)
+    reviewers.report(client)
     if client is not None and not args.dry_run and not link_mode and not web_mode:
         _record_sweep_status(client, report, brands)
     report["finished_myt"] = datetime.now(MYT).isoformat()

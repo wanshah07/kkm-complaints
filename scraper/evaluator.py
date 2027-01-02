@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from typing import Optional, Tuple
 
 import model_fallback
-from public_log import is_public
+import reviewers
+from public_log import is_public, scrub
 from npra_rules import RULEBOOK, acceptable_hints, offline_verdict, prescreen
 
 log = logging.getLogger("kkm.evaluator")
@@ -326,7 +327,14 @@ def _review_anthropic(inp: ReviewInput) -> dict:
     return data
 
 
-def _anthropic_call(client, anthropic, inp: ReviewInput, model: str) -> dict:
+# The reasoning plan each Claude model accepted, so a refused one is asked once and not once per post.
+_CLAUDE_PLAN: dict = {}
+
+
+def _anthropic_call(client, anthropic, inp: ReviewInput, model: str, reasoning: Optional[str] = None, tag: str = "anthropic") -> dict:
+    """
+    `reasoning` is the level of an Admin-panel reviewer; None is the GitHub-key path, which keeps ANTHROPIC_EFFORT.
+    """
     content = []
     if inp.screenshot_path and env_str("LLM_USE_SCREENSHOT", "1") == "1":
         blk = _image_block_anthropic(inp.screenshot_path)
@@ -334,38 +342,51 @@ def _anthropic_call(client, anthropic, inp: ReviewInput, model: str) -> dict:
             content.append(blk)
     content.append({"type": "text", "text": _user_prompt(inp)})
 
-    output_config = {"format": {"type": "json_schema", "schema": VERDICT_SCHEMA}}
-    if _supports_effort(model):
-        output_config["effort"] = env_str("ANTHROPIC_EFFORT", "high")
-    kwargs = dict(
-        model=model,
-        max_tokens=4000,
-        system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
-        messages=[{"role": "user", "content": content}],
-        output_config=output_config,
-    )
-
     use_fallbacks = env_str("ANTHROPIC_FALLBACKS", "1") == "1"
-    try:
-        if use_fallbacks:
+
+    def send(plan: dict):
+        output_config = {"format": {"type": "json_schema", "schema": VERDICT_SCHEMA}}
+        if plan.get("effort"):
+            output_config["effort"] = plan["effort"]
+        kwargs = dict(
+            model=model,
+            max_tokens=16000 if reasoning else 4000,     # thinking is counted in max_tokens
+            system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+            messages=[{"role": "user", "content": content}],
+            output_config=output_config,
+        )
+        if plan.get("thinking"):
+            kwargs["thinking"] = plan["thinking"]
+        if not use_fallbacks:
+            return client.messages.create(**kwargs)
+        try:
             # Server-side refusal fallback: a policy decline re-runs on a fallback model in the same call.
-            response = client.beta.messages.create(
-                betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
-        else:
-            response = client.messages.create(**kwargs)
-    except anthropic.BadRequestError as e:
-        if use_fallbacks:
-            log.warning("fallbacks parameter rejected (%s); retrying without it", e.message)
-            response = client.messages.create(**kwargs)
-        else:
-            raise
+            return client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
+        except anthropic.BadRequestError as e:
+            if re.search(r"thinking|effort", str(e), re.I):
+                raise
+            log.warning("fallbacks parameter rejected (%s); retrying without it", scrub(str(e))[:160])
+            return client.messages.create(**kwargs)
+
+    plans = reviewers.claude_plans(reasoning) if reasoning else \
+        [{"effort": env_str("ANTHROPIC_EFFORT", "high")} if _supports_effort(model) else {}]
+    start = min(_CLAUDE_PLAN.get((tag, model, reasoning), 0), len(plans) - 1)
+    for i in range(start, len(plans)):
+        try:
+            response = send(plans[i])
+            _CLAUDE_PLAN[(tag, model, reasoning)] = i
+            break
+        except anthropic.BadRequestError as e:
+            if i == len(plans) - 1 or not re.search(r"thinking|effort", str(e), re.I):
+                raise
+            log.info("%s does not take the reasoning setting as sent; trying a simpler one", model)
 
     if response.stop_reason == "refusal":
         raise RuntimeError("model refused the request (stop_reason=refusal)")
     text = next((b.text for b in response.content if b.type == "text"), "")
     data = json.loads(text)
     served = getattr(response, "model", model) or model
-    data["reviewer"] = f"anthropic:{served}"
+    data["reviewer"] = f"{tag}:{served}"
     u = getattr(response, "usage", None)
     if u is not None:
         usage = {
@@ -463,7 +484,41 @@ def _reply_usable(resp) -> bool:
         return False
 
 
-def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str) -> dict:
+# Parameters a model has refused, so they are dropped for the rest of the run instead of failing every post.
+_DROPPED: dict = {}
+
+
+def _refused_param(exc: BaseException, kwargs: dict) -> Optional[str]:
+    """The optional parameter a 400 is about, or None when it is about something else."""
+    status = getattr(exc, "status_code", None)
+    msg = str(exc or "").lower()
+    if status not in (400, 422):
+        return None
+    for name, words in (("reasoning_effort", ("reasoning", "thinking")), ("extra_body", ("thinking", "reasoning")),
+                        ("temperature", ("temperature",))):
+        if name in kwargs and any(w in msg for w in words):
+            return name
+    return None
+
+
+def _send(client, where: str, kwargs: dict):
+    """One request; an optional parameter this model refuses is dropped, and remembered as refused."""
+    key = (where, kwargs.get("model"))
+    kw = {k: v for k, v in kwargs.items() if k not in _DROPPED.get(key, ())}
+    while True:
+        try:
+            return client.chat.completions.create(**kw)
+        except Exception as e:
+            name = _refused_param(e, kw)
+            if not name:
+                raise
+            _DROPPED.setdefault(key, set()).add(name)
+            kw.pop(name)
+            log.warning("%s does not take %s; asking without it", kwargs.get("model"),
+                        "a reasoning setting" if name != "temperature" else "temperature")
+
+
+def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str, reasoning: str = "default", tag: str = "") -> dict:
     where = f" via {base_url}" if base_url else ""
 
     text_part = {"type": "text", "text": _user_prompt(inp) + "\n\n" + _SCHEMA_HINT}
@@ -494,13 +549,14 @@ def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str)
             kwargs = {"model": model, "temperature": 0,
                       "messages": [{"role": "system", "content": SYSTEM_PROMPT},
                                    {"role": "user", "content": content}]}
+            kwargs.update(reviewers.openai_extras(reasoning, model))
             if mode:
                 kwargs["response_format"] = mode
             try:
-                r = client.chat.completions.create(**kwargs)
+                r = _send(client, base_url, kwargs)
             except Exception as e:
-                if model_fallback.is_off(e):
-                    raise       # the model itself is off, not the request shape: let the chain move on
+                if model_fallback.is_off(e) or reviewers.why_down(e)[0] == "permanent":
+                    raise       # the model is off or the key is refused, not the request shape: let the chain move on
                 last_err = e
                 log.info("reviewer%s: %s rejected %s (%s)", where, model,
                          (mode or {}).get("type", "plain request"), str(e)[:160])
@@ -523,6 +579,12 @@ def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str)
             resp, kwargs = first_unusable
             break
     if resp is None:
+        extras = reviewers.openai_extras(reasoning, model)
+        if extras and not set(extras) <= _DROPPED.get((base_url, model), set()):
+            # Every shape refused, and no reason given that names the setting: it may still be the cause.
+            _DROPPED.setdefault((base_url, model), set()).update(extras)
+            log.warning("%s refused every request with the reasoning setting on; asking once without it", model)
+            return _openai_call(client, inp, alt, base_url, model, "default", tag)
         raise RuntimeError(f"reviewer{where}: {model} rejected every request shape: {last_err}")
 
     raw = resp.choices[0].message.content or "{}"
@@ -540,7 +602,7 @@ def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str)
             {"role": "assistant", "content": raw},
             {"role": "user", "content": "That was not a JSON object. Give the same verdict again, in the "
                                         "required form. " + _SCHEMA_HINT}]
-        resp = client.chat.completions.create(**retry)
+        resp = _send(client, base_url, retry)
         raw = resp.choices[0].message.content or ""
         try:
             data = _parse_reply(raw)
@@ -562,13 +624,13 @@ def _openai_call(client, inp: ReviewInput, alt: bool, base_url: str, model: str)
             {"role": "user", "content": "That object has no valid \"verdict\" key. Give the same "
                                         "verdict again, in the required form. " + _SCHEMA_HINT}]
         try:
-            resp2 = client.chat.completions.create(**retry)
+            resp2 = _send(client, base_url, retry)
             data2 = _parse_reply(resp2.choices[0].message.content or "")
             if str(data2.get("verdict") or "").strip().title() in VERDICTS:
                 data, resp = data2, resp2
         except Exception as e:
             log.warning("reviewer%s: the verdict retry failed too (%s)", where, str(e)[:160])
-    data["reviewer"] = f"openai-alt:{model}" if alt else f"openai:{model}"
+    data["reviewer"] = f"{tag}:{model}" if tag else f"openai-alt:{model}" if alt else f"openai:{model}"
     u = getattr(resp, "usage", None)
     if u is not None:
         # No price table for OpenAI here: tokens are reported, cost is left at 0 rather than guessed.
@@ -603,25 +665,67 @@ def _alt_first(url: str) -> bool:
     return int(hashlib.md5((url or "").encode("utf-8")).hexdigest()[:8], 16) % 100 < share
 
 
+# GitHub keys that were refused or ran out of credit in this run. On 27 Dec 2026 both were, and each post still cost 12
+# refused requests.
+_KEYS = model_fallback.Board()
+
+
 def _review_openai_pair(inp: ReviewInput) -> dict:
     """Primary and alternative gateway: ask one, and on any failure ask the other once."""
-    if not _alt_configured():
-        return _review_openai(inp)
-    order = [True, False] if _alt_first(inp.url) else [False, True]
+    order = ([True, False] if _alt_first(inp.url) else [False, True]) if _alt_configured() else [False]
     first_err = None
     for alt in order:
+        which = "alternative" if alt else "primary"
+        if _KEYS.is_off(which):
+            first_err = first_err or RuntimeError(f"the {which} gateway: {_KEYS.why[which]} earlier in this run")
+            continue
         try:
             data = _review_openai(inp, alt=alt)
             if first_err is not None:
                 log.warning("reviewer: answered by the %s gateway after the %s one failed (%s)",
-                            "alternative" if alt else "primary", "primary" if alt else "alternative",
-                            str(first_err)[:120])
+                            which, "primary" if alt else "alternative", str(first_err)[:120])
             return data
         except Exception as e:
             first_err = first_err or e
-            log.warning("reviewer: the %s gateway failed for %s (%s)",
-                        "alternative" if alt else "primary", inp.url, str(e)[:160])
+            kind, why = reviewers.why_down(e)
+            if kind == "permanent" and why in ("key refused", "out of credit"):
+                _KEYS.mark(which, kind, why)
+            log.warning("reviewer: the %s gateway failed for %s (%s)", which, inp.url, str(e)[:160])
     raise first_err
+
+
+def _usable(data: dict) -> dict:
+    """The same test for every reviewer: a verdict and a confidence the sheet can use, or an error."""
+    if str(data.get("verdict") or "").strip().title() not in VERDICTS:
+        # Valid JSON of the wrong shape. Reviewers on a gateway do this occasionally, and
+        # every field but the verdict has a default, so it used to surface far downstream as
+        # KeyError('verdict'). Treat it as the provider failing, which it is.
+        raise ValueError(f"reviewer returned no usable verdict (keys: {sorted(data)[:8]})")
+    conf = _confidence(data.get("confidence"))
+    if conf is None:
+        # Silence here would become 0.0 in _normalise, which is below every push threshold: a real
+        # Unacceptable would be filed as a skip and ledgered as judged. Fail it instead.
+        raise ValueError(f"reviewer returned no usable confidence ({data.get('confidence')!r}; "
+                         f"keys: {sorted(data)[:8]})")
+    data["confidence"] = conf
+    return data
+
+
+def _ask_reviewer(r: "reviewers.Reviewer", inp: ReviewInput) -> dict:
+    """One review by one reviewer of the Admin panel's list."""
+    if r.kind == "anthropic":
+        import anthropic
+        client = anthropic.Anthropic(api_key=r.key, timeout=reviewers.CALL_TIMEOUT, max_retries=1,
+                                     **({"base_url": r.base_url} if r.base_url else {}))
+        return _usable(_anthropic_call(client, anthropic, inp, r.model, r.reasoning, r.name))
+    from openai import OpenAI
+    client = OpenAI(api_key=r.key, timeout=reviewers.CALL_TIMEOUT, max_retries=1, base_url=r.base_url or None)
+    return _usable(_openai_call(client, inp, False, r.base_url, r.model, r.reasoning, r.name))
+
+
+def _review_env(inp: ReviewInput, provider: str) -> dict:
+    """The keys saved in GitHub: LLM_PROVIDER says which kind."""
+    return _usable(_review_anthropic(inp) if provider == "anthropic" else _review_openai_pair(inp))
 
 
 def _normalise(data: dict) -> dict:
@@ -718,8 +822,10 @@ def review(inp: ReviewInput, use_llm: bool = True, provider: Optional[str] = Non
     `provider` overrides LLM_PROVIDER for this one call, so the same post can be put to two
     reviewers and their verdicts compared.
     """
+    chain = reviewers.active() if provider is None else []     # an explicit provider is a comparison: that one only
     provider = (provider or env_str("LLM_PROVIDER", "anthropic")).lower()
-    has_key = bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")) if provider == "anthropic" else bool(os.getenv("OPENAI_API_KEY"))
+    env_key = bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")) if provider == "anthropic" else bool(os.getenv("OPENAI_API_KEY"))
+    has_key = env_key or bool(chain)
     if not use_llm or not has_key:
         v = offline_verdict(inp.text)
         if use_llm and not has_key:
@@ -741,21 +847,18 @@ def review(inp: ReviewInput, use_llm: bool = True, provider: Optional[str] = Non
         return _normalise(v)
 
     try:
-        data = _review_anthropic(inp) if provider == "anthropic" else _review_openai_pair(inp)
-        if str(data.get("verdict") or "").strip().title() not in VERDICTS:
-            # Valid JSON of the wrong shape. Reviewers on a gateway do this occasionally, and
-            # every field but the verdict has a default, so it used to surface far downstream as
-            # KeyError('verdict'). Treat it as the provider failing, which it is.
-            raise ValueError(f"reviewer returned no usable verdict (keys: {sorted(data)[:8]})")
-        conf = _confidence(data.get("confidence"))
-        if conf is None:
-            # Silence here would become 0.0 in _normalise, which is below every push threshold: a real
-            # Unacceptable would be filed as a skip and ledgered as judged. Fail it instead.
-            raise ValueError(f"reviewer returned no usable confidence ({data.get('confidence')!r}; "
-                             f"keys: {sorted(data)[:8]})")
-        data["confidence"] = conf
+        data = None
+        if chain:
+            try:
+                data = reviewers.ask(lambda r: _ask_reviewer(r, inp))
+            except reviewers.AllDown:
+                if not env_key:
+                    raise
+        if data is None:
+            data = _review_env(inp, provider)
         return _check_grounding(_normalise(data), inp)
     except Exception as e:  # any provider failure → rules fallback, never a crashed run
+        e = scrub(str(e))
         log.error("LLM review failed for %s: %s — falling back to rules", inp.url, e)
         v = offline_verdict(inp.text)
         v["reviewer"] = f"rules-only (LLM failed: {provider})"
