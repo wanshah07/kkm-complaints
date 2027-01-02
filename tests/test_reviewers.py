@@ -136,6 +136,90 @@ class Chain(Base):
         self.assertEqual(len(gw.calls), 2)
 
 
+class RateLimit(Base):
+    """2 Jan 2027: the free model allowed 16 reviews a minute, the second one timed out, and 139 opened posts were given up."""
+    def setUp(self):
+        super().setUp()
+        self.t, self.slept = [1000.0], []
+        reviewers.set_wait(30); self.addCleanup(reviewers.set_wait, reviewers.WAIT_MINUTES)
+        p = mock.patch.object(reviewers, "_sleep", self.sleep); p.start(); self.addCleanup(p.stop)
+
+    def sleep(self, secs):
+        self.slept.append(secs); self.t[0] += secs
+
+    def start(self, r):
+        reviewers.configure(r); reviewers._board = model_fallback.Board(clock=lambda: self.t[0])
+
+    def limited(self, per_minute=16):
+        seen = []
+
+        def m1(_k):
+            self.t[0] += 1
+            seen[:] = [x for x in seen if x > self.t[0] - 60]
+            if len(seen) >= per_minute:
+                return Err("Too Many Requests", 429)
+            seen.append(self.t[0])
+            return GOOD
+        return m1
+
+    def test_a_burst_over_the_limit_is_reviewed_in_full(self):
+        self.start(rows())
+        env = {"LLM_PROVIDER": "openai", "OPENAI_API_KEY": "gh", "OPENAI_MODEL": "m3"}
+        gw = Gateway({"m1": self.limited(), "m2": Err("timeout", 524), "m3": Err("Invalid token", 401)})
+        with mock.patch.dict("os.environ", env):
+            got = [self.review(gw, f"{i} menghilangkan parut") for i in range(139)]
+        self.assertEqual({v["reviewer"] for v in got}, {"Main:m1"})
+        self.assertLess(sum(self.slept), 30 * 60)
+        self.assertEqual(gw.models().count("m3"), 1)
+
+    def test_somebody_else_answers_without_waiting(self):
+        self.start(rows()); gw = Gateway({"m1": Err("slow down", 429), "m2": GOOD})
+        self.review(gw); self.review(gw, "1 parut")
+        self.assertEqual((self.slept, gw.models()), ([], ["m1", "m2", "m2"]))
+        self.start(rows()[:1])
+        with mock.patch.dict("os.environ", {"LLM_PROVIDER": "openai", "OPENAI_API_KEY": "gh", "OPENAI_MODEL": "m2"}):
+            self.assertEqual(self.review(gw)["reviewer"], "openai:m2")
+        self.assertEqual(self.slept, [])
+
+    def test_only_a_rate_limit_is_worth_waiting_for(self):
+        for e in (Err("Invalid token", 401), Err("insufficient_user_quota", 429), Err("boom", 502), "not json"):
+            with self.subTest(str(e)):
+                self.start(rows()[:1]); gw = Gateway({"m1": e})
+                for i in range(4):
+                    self.assertTrue(self.review(gw, f"{i} menghilangkan parut")["llm_failed"])
+                self.assertEqual(self.slept, [])
+
+    def test_a_limit_that_never_ends_stops_at_the_run_limit(self):
+        self.start(rows()[:1]); gw = Gateway({"m1": Err("slow down", 429)})
+        for i in range(20):
+            v = self.review(gw, f"{i} menghilangkan parut")
+            self.assertTrue(v["llm_failed"])
+        self.assertIn("rate limited", v["notes"])
+        self.assertLessEqual(sum(self.slept), 30 * 60 + 10)
+        self.assertEqual([round(s) for s in self.slept[:5]], [60, 120, 240, 300, 300])
+
+    def test_zero_turns_waiting_off(self):
+        self.start(rows()[:1]); reviewers.set_wait(0)
+        self.assertTrue(self.review(Gateway({"m1": Err("slow down", 429)}))["llm_failed"])
+        self.assertEqual(self.slept, [])
+
+    def test_the_services_own_time_is_used(self):
+        self.start(rows()[:1]); e = Err("slow down", 429)
+        e.response = types.SimpleNamespace(status_code=429, headers={"retry-after": "7"})
+        answers = [e, GOOD]
+        self.assertEqual(self.review(Gateway({"m1": lambda k: answers.pop(0)}))["reviewer"], "Main:m1")
+        self.assertEqual([round(s) for s in self.slept], [7])
+
+    def test_reports_side_by_side_count_once_and_so_does_the_wait(self):
+        self.start(rows()[:1]); r = reviewers.active()[0]; e = Err("slow down", 429)
+        for _ in range(3):
+            reviewers._rest(r, e, "transient", "rate limited")
+        self.assertEqual(reviewers._board.off_until["a"], 1060)
+        with mock.patch.object(reviewers, "_sleep", lambda s: None):      # three threads waiting for the same moment
+            self.assertTrue(all(reviewers.wait_for_one() for _ in range(3)))
+        self.assertEqual(reviewers._waited, 60)
+
+
 class Reasoning(Base):
     def test_refused_setting_is_dropped_and_remembered(self):
         def m1(k):

@@ -728,6 +728,25 @@ def _review_env(inp: ReviewInput, provider: str) -> dict:
     return _usable(_review_anthropic(inp) if provider == "anthropic" else _review_openai_pair(inp))
 
 
+def _ask_list(inp: ReviewInput, provider: str, env_key: bool) -> dict:
+    """The Admin panel's list, then the GitHub keys; when the list is only resting, wait for it and ask again."""
+    for tries in range(reviewers.WAIT_ROUNDS + 1):
+        try:
+            return reviewers.ask(lambda r: _ask_reviewer(r, inp))
+        except reviewers.AllDown as e:
+            down = e
+        if env_key:
+            try:
+                return _review_env(inp, provider)
+            except Exception as e:  # noqa: BLE001 - both reasons belong in the record, the list's first
+                err = RuntimeError(f"{down}; keys saved in GitHub: {e}")
+        else:
+            err = down
+        if not down.resting or tries == reviewers.WAIT_ROUNDS or not reviewers.wait_for_one():
+            raise err
+    raise AssertionError("unreachable")
+
+
 def _normalise(data: dict) -> dict:
     # Every other field has a harmless default. The verdict does not: an unrecognised one is
     # left empty so a caller cannot read a pass out of a reply that never gave one.
@@ -847,15 +866,7 @@ def review(inp: ReviewInput, use_llm: bool = True, provider: Optional[str] = Non
         return _normalise(v)
 
     try:
-        data = None
-        if chain:
-            try:
-                data = reviewers.ask(lambda r: _ask_reviewer(r, inp))
-            except reviewers.AllDown:
-                if not env_key:
-                    raise
-        if data is None:
-            data = _review_env(inp, provider)
+        data = _ask_list(inp, provider, env_key) if chain else _review_env(inp, provider)
         return _check_grounding(_normalise(data), inp)
     except Exception as e:  # any provider failure → rules fallback, never a crashed run
         e = scrub(str(e))

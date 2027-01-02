@@ -453,6 +453,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         # The Admin panel's AI list; empty or unreadable = the keys saved in GitHub. A dry run reads it too.
         try:
             reviewers.load(client or AppsScriptClient())
+            # The TikTok jobs end at 45 to 60 minutes, so they may wait less for a rate limit than a sweep.
+            wait_min = float(run_cfg.get("review_wait_minutes", reviewers.WAIT_MINUTES))
+            reviewers.set_wait(min(wait_min, 10) if args.tiktok_links else wait_min)
         except RuntimeError:                # no backend configured at all: a local dry run
             pass
 
