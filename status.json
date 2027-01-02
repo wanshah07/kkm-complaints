@@ -1,5 +1,5 @@
 {
- "checked_at": "2027-01-02T13:50:44Z",
+ "checked_at": "2027-01-02T17:24:13Z",
  "platforms": [
   {
    "key": "instagram",
@@ -7,15 +7,15 @@
    "state": "live",
    "detail": "Read through Apify, so no login of ours is needed. The saved login (the fallback) is not working: No working login (Instagram ended the saved login). Still reading the newest 6 posts of each account through Instagram's public embed; older posts need the session recorded again (",
    "links": 6,
-   "at": "2027-01-02T13:50:55Z"
+   "at": "2027-01-02T17:24:25Z"
   },
   {
    "key": "facebook",
    "label": "Facebook",
    "state": "live",
-   "detail": "Read through Meta's Ad Library, which needs no login: 4 advertisement(s) listed for the test page.",
-   "links": 4,
-   "at": "2027-01-02T13:51:18Z"
+   "detail": "Read through Meta's Ad Library, which needs no login: 2 advertisement(s) listed for the test page.",
+   "links": 2,
+   "at": "2027-01-02T17:24:47Z"
   },
   {
    "key": "threads",
@@ -23,38 +23,38 @@
    "state": "live",
    "detail": "Signed in and reading posts normally.",
    "links": 40,
-   "at": "2027-01-02T13:52:34Z"
+   "at": "2027-01-02T17:26:10Z"
   },
   {
    "key": "tiktok",
    "label": "TikTok links",
    "links": null,
    "state": "live",
-   "at": "2027-01-02T07:39:51Z",
-   "detail": "The link checker is running (last run 2027-01-02 15:39 MYT). Works on links you paste into the Links tab."
+   "at": "2027-01-02T15:15:38Z",
+   "detail": "The link checker is running (last run 2027-01-02 23:15 MYT). Works on links you paste into the Links tab."
   },
   {
    "key": "tiktok_auto",
    "label": "TikTok accounts",
    "links": null,
    "state": "live",
-   "at": "2027-01-02T09:54:43Z",
-   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2027-01-02 17:54 MYT). Only an account's ten newest are visible at a time."
+   "at": "2027-01-02T17:23:06Z",
+   "detail": "New videos of the accounts in the Targets tab's TikTok column are found and reviewed automatically (last run 2027-01-03 01:23 MYT). Only an account's ten newest are visible at a time."
   },
   {
    "key": "apify",
    "label": "Apify",
    "links": null,
    "state": "live",
-   "at": "2027-01-02T13:52:34Z",
+   "at": "2027-01-02T17:26:10Z",
    "detail": "Apify is the main Instagram reader, no login of ours needed (3.26 of 5.00 USD used this month). Playwright is only the fallback."
   }
  ],
  "notes": [],
  "session_days_left": {
-  "instagram": 327.7,
+  "instagram": 327.5,
   "facebook": null,
-  "threads": 327.7
+  "threads": 327.5
  },
  "last_sweep": {
   "conclusion": "success",
